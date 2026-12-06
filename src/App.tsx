@@ -6,7 +6,6 @@ import {
   IconCodex,
   IconHistory,
   IconHome,
-  IconMenu,
   IconScroll,
   IconSearch,
   IconType,
@@ -255,7 +254,7 @@ export function App() {
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
-      if (target.closest('.top-bar, .reader-bottom-dock, .fullscreen-menu-reveal, dialog')) {
+      if (target.closest('.top-bar, .reader-bottom-dock, dialog')) {
         return;
       }
       chromeDismissedAtRef.current = performance.now();
@@ -1097,18 +1096,6 @@ export function App() {
       <a href="#main-content" className="skip-link visually-hidden">
         Skip to content
       </a>
-
-      {activeView === 'READER' && !chromeRevealed && (
-        <button
-          type="button"
-          className="fullscreen-menu-reveal"
-          aria-label="Show menus"
-          title="Show menus"
-          onClick={() => setChromeRevealed(true)}
-        >
-          <IconMenu size={16} />
-        </button>
-      )}
 
       {/* Minimal Architectural Header (Reader Mode) */}
       {activeView === 'READER' && (

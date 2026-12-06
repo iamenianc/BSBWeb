@@ -2068,7 +2068,7 @@ export function ScrollReader({
             ? arrivalFlash
             : null
         }
-        disableSingleTapWordSelect={isPhonePortrait}
+        disableSingleTapWordSelect={isPhonePortrait || isPhoneLandscape}
         onSelectVerseWord={onSelectVerseWord}
         onPeekVerse={handlePeekVerse}
         onOpenReferences={openReferencesFor}
@@ -2135,14 +2135,14 @@ export function ScrollReader({
   };
 
   const handleWorkspaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isPhonePortrait) return;
+    if (!isPhonePortrait && !isPhoneLandscape) return;
     if (performance.now() - lastGestureAtRef.current < 350) return;
 
     const target = e.target as HTMLElement | null;
     if (!target) return;
     if (
       target.closest(
-        '.top-bar, .reader-bottom-dock, .fullscreen-menu-reveal, .floating-card, .verse-peek, .reference-sheet, .verse-marker, .right-gutter-stack, .inline-margin-note, dialog, button, a, input, textarea',
+        '.top-bar, .reader-bottom-dock, .floating-card, .verse-peek, .reference-sheet, .verse-marker, .right-gutter-stack, .inline-margin-note, dialog, button, a, input, textarea',
       )
     ) {
       return;

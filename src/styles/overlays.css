@@ -79,35 +79,6 @@
 
 /* ---------------- Clean Full-Screen Display Mode ---------------- */
 
-.fullscreen-menu-reveal {
-  position: fixed;
-  top: max(8px, env(safe-area-inset-top));
-  right: max(8px, env(safe-area-inset-right));
-  z-index: 28;
-  appearance: none;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--bsb-hairline);
-  background: color-mix(in srgb, var(--bsb-paper) 78%, transparent);
-  backdrop-filter: blur(6px);
-  color: var(--bsb-ink-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0.56;
-  transition: opacity 150ms ease, color 150ms ease, border-color 150ms ease, background-color 150ms ease;
-}
-
-.fullscreen-menu-reveal:hover,
-.fullscreen-menu-reveal:focus-visible,
-.fullscreen-menu-reveal:active {
-  opacity: 1;
-  color: var(--bsb-ink);
-  border-color: var(--bsb-accent);
-  background: var(--bsb-paper);
-}
-
 .top-bar {
   position: fixed;
   top: 0;
@@ -302,13 +273,6 @@
     justify-content: center;
   }
 
-  .fullscreen-menu-reveal {
-    width: 44px;
-    height: 44px;
-    backdrop-filter: none;
-    background: var(--bsb-paper);
-  }
-
   .top-bar,
   .reader-bottom-dock,
   .xref-return-bar {
@@ -390,7 +354,6 @@
 @media (prefers-reduced-motion: reduce) {
   .top-bar,
   .reader-bottom-dock,
-  .fullscreen-menu-reveal,
   .xref-return-bar {
     transition: none;
   }
