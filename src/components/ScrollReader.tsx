@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { bibleRepo } from '../data/bibleRepository';
 import {
   type ActiveTextSelection,
+  type BlockEntity,
   type BookContent,
   type BookEntity,
   type CopyFormat,
@@ -12,6 +13,7 @@ import {
   type HighlightStyleKey,
   type OmittedVerseEntity,
   type ReaderSettings,
+  type SectionSummary,
   type WebUserArchive,
   type XrefArrivalFlash,
   verseIdOf,
@@ -25,6 +27,10 @@ import { ReaderBottomDock, type ScrubberScope } from './reader/ReaderBottomDock'
 import { ReferenceSheet, type ReferenceSheetState } from './reader/ReferenceSheet';
 import { SelectionToolbar } from './reader/SelectionToolbar';
 import { VersePeekBar, type VersePeekState } from './reader/VersePeekBar';
+import {
+  SectionSummaryBar,
+  type ActiveSectionSummary,
+} from './reader/SectionSummaryBar';
 
 export interface ReaderNavHandle {
   nextPage: () => void;
@@ -210,6 +216,12 @@ export function ScrollReader({
   const [collapsedNotes, setCollapsedNotes] = useState<Set<string>>(() => new Set());
   const [versePeek, setVersePeek] = useState<VersePeekState | null>(null);
   const [referenceSheet, setReferenceSheet] = useState<ReferenceSheetState | null>(null);
+  const [sectionSummaries, setSectionSummaries] = useState<Record<string, SectionSummary> | null>(
+    null,
+  );
+  const [activeSectionSummary, setActiveSectionSummary] = useState<ActiveSectionSummary | null>(
+    null,
+  );
   const [showAllXrefs, setShowAllXrefs] = useState(false);
   const [highlightStyle, setHighlightStyle] = useState<HighlightStyleKey>(settings.lastHighlightStyle);
 
@@ -283,8 +295,24 @@ export function ScrollReader({
   }, [settings.lastHighlightStyle]);
 
   useEffect(() => {
+    if (!settings.showSectionHeadings) {
+      setActiveSectionSummary(null);
+      return;
+    }
+    if (sectionSummaries !== null) return;
+    let cancelled = false;
+    void bibleRepo.getSectionSummaries().then((data) => {
+      if (!cancelled) setSectionSummaries(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.showSectionHeadings, sectionSummaries]);
+
+  useEffect(() => {
     if (activeSelection) {
       setVersePeek(null);
+      setActiveSectionSummary(null);
       setCopyFormatOpen(false);
     }
   }, [activeSelection]);
@@ -294,11 +322,33 @@ export function ScrollReader({
       if (e.key !== 'Escape') return;
       if (copyFormatOpen) setCopyFormatOpen(false);
       else if (referenceSheet) setReferenceSheet(null);
+      else if (activeSectionSummary) setActiveSectionSummary(null);
       else if (versePeek) setVersePeek(null);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [copyFormatOpen, referenceSheet, versePeek]);
+  }, [copyFormatOpen, referenceSheet, activeSectionSummary, versePeek]);
+
+  const handleToggleSectionSummary = useCallback(
+    (block: BlockEntity, bookName: string) => {
+      const entry = sectionSummaries?.[String(block.id)];
+      if (!entry) return;
+      setVersePeek(null);
+      setReferenceSheet(null);
+      setActiveSectionSummary((cur) =>
+        cur && cur.blockId === block.id
+          ? null
+          : {
+              blockId: block.id,
+              bookName,
+              heading: block.text,
+              range: entry.range,
+              summary: entry.summary,
+            },
+      );
+    },
+    [sectionSummaries],
+  );
 
   // Open Notes & References card for a block or single verse (guarded against stale async responses)
   const openReferencesFor = useCallback(
@@ -339,6 +389,7 @@ export function ScrollReader({
           : `${bc.book.shortName} ${ch}:${firstV}`;
 
       setShowAllXrefs(false);
+      setActiveSectionSummary(null);
       setReferenceSheet({
         bookId: bc.book.id,
         bookName: bc.book.name,
@@ -453,6 +504,7 @@ export function ScrollReader({
       verseNumber: number,
     ) => {
       onClearSelection();
+      setActiveSectionSummary(null);
       setVersePeek((cur) =>
         cur &&
         cur.bookId === bookId &&
@@ -2059,6 +2111,9 @@ export function ScrollReader({
         justifyText={settings.justifyText}
         showVerseNumbers={settings.showVerseNumbers}
         showSectionHeadings={settings.showSectionHeadings}
+        sectionSummaries={sectionSummaries}
+        activeSectionSummaryId={activeSectionSummary?.blockId ?? null}
+        onToggleSectionSummary={handleToggleSectionSummary}
         chapterNumeralStyle={settings.chapterNumeralStyle}
         highlightPalette={palette.highlights}
         arrivalFlashRange={
@@ -2365,6 +2420,14 @@ export function ScrollReader({
         onChangeScrubIndex={setScrubChapterIndex}
         onScrubToPassage={onScrubToPassage}
       />
+
+      {/* Section Summary Card on Editorial Heading Click */}
+      {activeSectionSummary && !activeSelection && !referenceSheet && (
+        <SectionSummaryBar
+          sectionSummary={activeSectionSummary}
+          onClose={() => setActiveSectionSummary(null)}
+        />
+      )}
 
       {/* Verse Peek Action Strip on Verse Number Tap */}
       {versePeek && !activeSelection && (

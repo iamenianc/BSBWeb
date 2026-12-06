@@ -17,6 +17,8 @@ import {
   type SearchResultItem,
   type SearchScopeFilter,
   type SearchVerseRow,
+  type SectionSummariesPayload,
+  type SectionSummary,
   type VerseSegmentEntity,
   verseKey,
 } from './models';
@@ -394,6 +396,8 @@ class BibleRepository {
   private bookContentInFlight = new Map<number, Promise<BookContent>>();
   private xrefSummariesCache: Record<string, CrossRefSummary> | null = null;
   private xrefSummariesInFlight: Promise<Record<string, CrossRefSummary>> | null = null;
+  private sectionSummariesCache: Record<string, SectionSummary> | null = null;
+  private sectionSummariesInFlight: Promise<Record<string, SectionSummary>> | null = null;
   private searchCorpusCache: SearchVerseRow[] | null = null;
   private searchCorpusInFlight: Promise<SearchVerseRow[]> | null = null;
   private searchWorker: Worker | null = null;
@@ -511,6 +515,31 @@ class BibleRepository {
     });
 
     return this.xrefSummariesInFlight;
+  }
+
+  async getSectionSummaries(): Promise<Record<string, SectionSummary>> {
+    if (this.sectionSummariesCache) return this.sectionSummariesCache;
+    if (this.sectionSummariesInFlight) return this.sectionSummariesInFlight;
+
+    this.sectionSummariesInFlight = (async () => {
+      try {
+        const res = await fetch('./bible/section_summaries.json');
+        if (!res.ok) return {};
+        const parsed = (await res.json()) as Partial<SectionSummariesPayload>;
+        const byBlockId =
+          parsed && typeof parsed.byBlockId === 'object' && parsed.byBlockId !== null
+            ? parsed.byBlockId
+            : {};
+        this.sectionSummariesCache = byBlockId;
+        return byBlockId;
+      } catch {
+        return {};
+      }
+    })().finally(() => {
+      this.sectionSummariesInFlight = null;
+    });
+
+    return this.sectionSummariesInFlight;
   }
 
   async getCrossRefPreviews(crossRefs: CrossRefEntity[], maxVersesPerRef = 4): Promise<CrossRefPreview[]> {

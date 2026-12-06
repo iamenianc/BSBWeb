@@ -426,6 +426,48 @@
   color: var(--bsb-ink-secondary);
 }
 
+.scripture-section-heading__btn {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: inline;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+  transition: color 140ms ease, text-decoration-color 140ms ease;
+}
+
+.scripture-section-heading__btn:hover,
+.scripture-section-heading__btn:focus-visible {
+  color: var(--bsb-ink);
+  text-decoration-color: var(--bsb-accent);
+}
+
+.scripture-section-heading__btn:focus-visible {
+  outline: 2px solid var(--bsb-accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.scripture-section-heading__btn.is-active {
+  color: var(--bsb-accent);
+  text-decoration-color: var(--bsb-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scripture-section-heading__btn {
+    transition: none;
+  }
+}
+
 .scripture-parallel-ref {
   margin: 0 0 0.7em;
   font-size: 0.8em;
@@ -809,6 +851,50 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
+}
+
+.section-summary-bar {
+  width: min(560px, calc(100vw - 24px));
+  padding: 12px 14px 13px;
+}
+
+.section-summary-bar__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.section-summary-bar__title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 9px;
+  min-width: 0;
+}
+
+.section-summary-bar__heading {
+  margin: 0;
+  font-family: var(--bsb-font-scripture);
+  font-size: 15px;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--bsb-ink);
+  line-height: 1.3;
+}
+
+.section-summary-bar__range {
+  font-size: 12px;
+  color: var(--bsb-ink-muted);
+  white-space: nowrap;
+}
+
+.section-summary-bar__body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--bsb-ink-secondary);
 }
 
 .anchored-ref-card {

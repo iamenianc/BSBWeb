@@ -7,6 +7,7 @@ import {
   type HighlightColorKey,
   type HighlightItem,
   POETRY_STYLES,
+  type SectionSummary,
   highlightWordRangeForVerse,
 } from '../data/models';
 import { resolveSegmentCharRange, tokenizeWords } from '../data/wordAnchor';
@@ -235,6 +236,9 @@ export interface ChapterSectionProps {
   justifyText: boolean;
   showVerseNumbers: boolean;
   showSectionHeadings: boolean;
+  sectionSummaries?: Record<string, SectionSummary> | null;
+  activeSectionSummaryId?: number | null;
+  onToggleSectionSummary?: (block: BlockEntity, bookName: string) => void;
   chapterNumeralStyle: ChapterNumeralStyle;
   highlightPalette: Record<HighlightColorKey, HighlightPigment>;
   arrivalFlashRange?: { startVerse: number; endVerse: number; nonce: number } | null;
@@ -278,6 +282,9 @@ export const ChapterSection = memo(function ChapterSection({
   justifyText,
   showVerseNumbers,
   showSectionHeadings,
+  sectionSummaries = null,
+  activeSectionSummaryId = null,
+  onToggleSectionSummary,
   chapterNumeralStyle,
   highlightPalette,
   arrivalFlashRange = null,
@@ -613,6 +620,26 @@ export const ChapterSection = memo(function ChapterSection({
 
         if (block.isHeading) {
           if (!showSectionHeadings) return null;
+          const hasSummary = Boolean(sectionSummaries && sectionSummaries[String(block.id)]);
+          const isActiveSummary = activeSectionSummaryId === block.id;
+          if (hasSummary && onToggleSectionSummary) {
+            return (
+              <h2 key={block.id} className="scripture-section-heading">
+                <button
+                  type="button"
+                  className={`scripture-section-heading__btn ${isActiveSummary ? 'is-active' : ''}`}
+                  aria-expanded={isActiveSummary}
+                  aria-controls={isActiveSummary ? `section-summary-${block.id}` : undefined}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSectionSummary(block, bc.book.name);
+                  }}
+                >
+                  <span className="scripture-section-heading__text">{block.text}</span>
+                </button>
+              </h2>
+            );
+          }
           return (
             <h2 key={block.id} className="scripture-section-heading">
               {block.text}

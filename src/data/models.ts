@@ -187,6 +187,16 @@ export interface CrossRefSummariesPayload {
   byTarget: Record<string, CrossRefSummary>;
 }
 
+export interface SectionSummary {
+  range: string;
+  summary: string;
+}
+
+export interface SectionSummariesPayload {
+  version: number;
+  byBlockId: Record<string, SectionSummary>;
+}
+
 export function crossRefTargetKey(xr: CrossRefEntity): string | null {
   if (xr.targetBookId == null || xr.targetStartChapter == null) return null;
   const sc = xr.targetStartChapter;
