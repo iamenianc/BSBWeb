@@ -1437,22 +1437,9 @@ export function DisplaySettingsDialog({
               <span>Ambient rag-paper light &amp; subtle atmosphere</span>
             </label>
 
-            <label className="toggle-row">
-              <input
-                type="checkbox"
-                checked={settings.parallaxEnabled}
-                onChange={(e) => onUpdate((s) => ({ ...s, parallaxEnabled: e.target.checked }))}
-              />
-              <span>
-                {isTouch
-                  ? '3D depth parallax on scroll & motion'
-                  : '3D depth parallax with pointer & scroll'}
-              </span>
-            </label>
-
             {reducedMotion && (
               <p className="settings-note">
-                Your system’s Reduced Motion preference is active, so 3D motion and parallax are paused.
+                Your system’s Reduced Motion preference is active, so 3D motion is paused.
               </p>
             )}
           </div>
@@ -1600,7 +1587,7 @@ export function DisplaySettingsDialog({
                 <code>[</code> / <code>]</code> chapters · <code>+</code> / <code>-</code> /{' '}
                 <code>0</code> text size · <code>/</code> or <code>Ctrl+K</code> search ·{' '}
                 <code>B</code> books · <code>A</code> archive · <code>M</code> switch to Scroll ·{' '}
-                <code>F</code> full screen · <code>T</code> settings.
+                <code>T</code> settings.
               </p>
             ) : (
               <p className="shortcuts-hint">
@@ -1608,7 +1595,7 @@ export function DisplaySettingsDialog({
                 <code>[</code> / <code>]</code> steps chapters · <code>+</code> / <code>-</code> /{' '}
                 <code>0</code> text size · <code>/</code> or <code>Ctrl+K</code> search ·{' '}
                 <code>B</code> books · <code>A</code> archive · <code>M</code> switch to Pages ·{' '}
-                <code>F</code> full screen · <code>T</code> settings.
+                <code>T</code> settings.
               </p>
             )}
           </div>

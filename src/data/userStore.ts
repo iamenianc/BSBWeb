@@ -319,10 +319,6 @@ export function normalizeArchive(raw: unknown): WebUserArchive {
         VALID_CHAPTER_STYLES,
         DEFAULT_SETTINGS.chapterNumeralStyle,
       ),
-      parallaxEnabled:
-        typeof rawSettings.parallaxEnabled === 'boolean'
-          ? rawSettings.parallaxEnabled
-          : DEFAULT_SETTINGS.parallaxEnabled,
       codexZoom: clampNumber(rawSettings.codexZoom, 0.85, 1.85, DEFAULT_SETTINGS.codexZoom, 2),
       ambientAtmosphere:
         typeof rawSettings.ambientAtmosphere === 'boolean'

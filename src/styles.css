@@ -14,7 +14,8 @@
   --bsb-accent-subtle: rgba(138, 59, 44, 0.12);
   --bsb-selection: rgba(138, 59, 44, 0.22);
   --bsb-gold: #b68d40;
-  --bsb-font: 'BSB Literata', Georgia, serif;
+  --bsb-font: "BSB Source Serif 4", Georgia, serif;
+  --bsb-reader-font: 'BSB Literata', Georgia, serif;
 
   accent-color: var(--bsb-accent);
   scrollbar-width: thin;
@@ -303,7 +304,7 @@ body,
   display: flex;
   align-items: stretch;
   justify-content: center;
-  padding: 22px 56px 24px;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 
 .paginated-sheet {
@@ -313,24 +314,11 @@ body,
   display: flex;
   flex-direction: column;
   background: var(--bsb-paper);
-  border: 1px solid var(--bsb-hairline);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.09);
-  padding-top: 20px;
-  padding-bottom: 14px;
+  border: none;
+  box-shadow: none;
+  padding-top: max(6px, env(safe-area-inset-top));
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
   user-select: text;
-}
-
-.paginated-sheet__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 12px;
-  margin-bottom: 18px;
-  border-bottom: 1px solid var(--bsb-hairline);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: var(--bsb-ink-muted);
-  flex-shrink: 0;
 }
 
 .paginated-viewport {
@@ -343,6 +331,7 @@ body,
 
 .paginated-flow {
   height: 100%;
+  font-family: var(--bsb-reader-font);
   column-fill: auto;
   will-change: transform;
 }
@@ -453,22 +442,6 @@ body,
   pointer-events: none;
 }
 
-.paginated-sheet__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 12px;
-  margin-top: 14px;
-  border-top: 1px solid var(--bsb-hairline);
-  flex-shrink: 0;
-}
-
-.paginated-sheet__span {
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--bsb-ink-muted);
-}
-
 .paginated-sheet__pager {
   display: flex;
   align-items: center;
@@ -552,9 +525,6 @@ body,
 }
 
 @media (max-width: 768px) {
-  .paginated-stage {
-    padding: 10px 10px 12px;
-  }
   .page-edge {
     display: none;
   }
@@ -597,12 +567,14 @@ body,
 
 .scroll-reader--edgeless {
   background: var(--bsb-paper);
-  padding: 28px 0 96px;
+  padding: max(8px, env(safe-area-inset-top)) env(safe-area-inset-right)
+    max(24px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
 }
 
 .scroll-reader__column {
   margin: 0 auto;
   padding: 48px 52px;
+  font-family: var(--bsb-reader-font);
   background: var(--bsb-paper);
   border: 1px solid var(--bsb-hairline);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.08);
@@ -613,8 +585,8 @@ body,
   background: transparent;
   border: none;
   box-shadow: none;
-  padding-top: 18px;
-  padding-bottom: 36px;
+  padding-top: 8px;
+  padding-bottom: 18px;
 }
 
 @media (max-width: 680px) {
@@ -2479,7 +2451,7 @@ dialog::backdrop {
   background: var(--bsb-paper);
 }
 
-.app-shell--fullscreen .top-bar {
+.top-bar {
   position: fixed;
   top: 0;
   left: 0;
@@ -2497,7 +2469,7 @@ dialog::backdrop {
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
 }
 
-.app-shell--fullscreen .reader-bottom-dock {
+.reader-bottom-dock {
   position: fixed;
   bottom: 0;
   left: 0;
@@ -2515,8 +2487,8 @@ dialog::backdrop {
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
 }
 
-.app-shell--fullscreen.app-shell--chrome-revealed .top-bar,
-.app-shell--fullscreen.app-shell--chrome-revealed .reader-bottom-dock {
+.app-shell--chrome-revealed .top-bar,
+.app-shell--chrome-revealed .reader-bottom-dock {
   transform: translateY(0);
   opacity: 1;
   pointer-events: auto;
@@ -2525,33 +2497,6 @@ dialog::backdrop {
 
 .reader-bottom-dock__pager {
   gap: 6px;
-}
-
-.app-shell--fullscreen .paginated-stage {
-  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
-}
-
-.app-shell--fullscreen .paginated-sheet {
-  border: none;
-  box-shadow: none;
-  background: var(--bsb-paper);
-  padding-top: max(6px, env(safe-area-inset-top));
-  padding-bottom: max(6px, env(safe-area-inset-bottom));
-}
-
-.app-shell--fullscreen .paginated-sheet__header,
-.app-shell--fullscreen .paginated-sheet__footer {
-  display: none;
-}
-
-.app-shell--fullscreen .scroll-reader--edgeless {
-  padding: max(8px, env(safe-area-inset-top)) env(safe-area-inset-right)
-    max(24px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
-}
-
-.app-shell--fullscreen .scroll-reader__column {
-  padding-top: 8px;
-  padding-bottom: 18px;
 }
 
 .app-shell--phone-landscape .page-edge {
@@ -2574,19 +2519,19 @@ dialog::backdrop {
   white-space: nowrap;
 }
 
-.app-shell--fullscreen:not(.app-shell--chrome-revealed) .floating-card {
+.app-shell:not(.app-shell--chrome-revealed) .floating-card {
   bottom: max(12px, env(safe-area-inset-bottom));
 }
 
-.app-shell--fullscreen:not(.app-shell--chrome-revealed) .toast-bar {
+.app-shell:not(.app-shell--chrome-revealed) .toast-bar {
   bottom: max(14px, env(safe-area-inset-bottom));
 }
 
-.app-shell--fullscreen.app-shell--chrome-revealed .floating-card {
+.app-shell--chrome-revealed .floating-card {
   bottom: calc(44px + env(safe-area-inset-bottom));
 }
 
-.app-shell--fullscreen.app-shell--chrome-revealed .toast-bar {
+.app-shell--chrome-revealed .toast-bar {
   bottom: calc(46px + env(safe-area-inset-bottom));
 }
 
@@ -2633,8 +2578,8 @@ dialog::backdrop {
     background: var(--bsb-paper);
   }
 
-  .app-shell--fullscreen .top-bar,
-  .app-shell--fullscreen .reader-bottom-dock {
+  .top-bar,
+  .reader-bottom-dock {
     backdrop-filter: none;
     background: var(--bsb-paper);
   }
@@ -2694,20 +2639,20 @@ dialog::backdrop {
     justify-content: space-between;
   }
 
-  .app-shell--fullscreen:not(.app-shell--chrome-revealed) .toast-bar {
+  .app-shell:not(.app-shell--chrome-revealed) .toast-bar {
     top: max(12px, env(safe-area-inset-top));
     bottom: auto;
   }
 
-  .app-shell--fullscreen.app-shell--chrome-revealed .toast-bar {
+  .app-shell--chrome-revealed .toast-bar {
     top: calc(54px + env(safe-area-inset-top));
     bottom: auto;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell--fullscreen .top-bar,
-  .app-shell--fullscreen .reader-bottom-dock,
+  .top-bar,
+  .reader-bottom-dock,
   .fullscreen-menu-reveal {
     transition: none;
   }

@@ -5,6 +5,11 @@ An offline-first Berean Standard Bible (BSB) web reader, split out from [BSBApp]
 - **Stack:** React 19, TypeScript, Vite, Three.js
 - **Live Site:** https://bible.mybuggy.dev (also mirrored on GitHub Pages at https://iamenianc.github.io/BSBWeb/)
 
+## Documentation
+
+- **[CODE_DIRECTORY.md](CODE_DIRECTORY.md)** — Condensed code directory (Page 1) and feature summary (Page 2).
+- **[AGENTS.md](AGENTS.md)** — Coding-agent guide, commands, and architectural invariants.
+
 ## Development
 
 ```bash

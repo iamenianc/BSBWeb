@@ -65,7 +65,6 @@ interface ScrollReaderProps {
   palette: BsbPalette;
   archive: WebUserArchive;
   activeSelection: ActiveTextSelection | null;
-  cleanFullscreen?: boolean;
   navRef?: React.MutableRefObject<ReaderNavHandle | null>;
   onClearOmittedNotice: () => void;
   onSelectVerseWord: (bookId: number, chapter: number, verse: number, wordIdx: number) => void;
@@ -93,7 +92,6 @@ interface ScrollReaderProps {
   onActiveScrollChapter: (bookId: number, chapter: number, scrollRatio: number) => void;
   onScrubToPassage: (bookId: number, chapter: number) => void;
   onJumpTo: (bookId: number, chapter: number, verse?: number) => void;
-  onScrollProgress: (ratio: number) => void;
   onPersistPosition: (pageIndex: number, scrollRatio: number) => void;
   onPageTurnAnimation: (dir: 1 | -1) => void;
   onStepFontSize: (nextSize: number, silent?: boolean) => void;
@@ -165,7 +163,6 @@ export function ScrollReader({
   palette,
   archive,
   activeSelection,
-  cleanFullscreen = false,
   navRef,
   onClearOmittedNotice,
   onSelectVerseWord,
@@ -187,7 +184,6 @@ export function ScrollReader({
   onActiveScrollChapter,
   onScrubToPassage,
   onJumpTo,
-  onScrollProgress,
   onPersistPosition,
   onPageTurnAnimation,
   onStepFontSize,
@@ -275,7 +271,6 @@ export function ScrollReader({
   const pagChapterOffsetsRef = useRef<Array<{ ch: number; x: number }>>([]);
   const scrollChaptersRef = useRef<HTMLElement[]>([]);
   const lastMeasuredSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
-  const lastScrollProgressRef = useRef<number>(-1);
 
   const refSheetReqIdRef = useRef(0);
   const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -796,7 +791,6 @@ export function ScrollReader({
     settings.chapterNumeralStyle,
     archive.notes.length,
     collapsedNotes,
-    cleanFullscreen,
     isPhonePortrait,
     isPhoneLandscape,
   ]);
@@ -1852,10 +1846,6 @@ export function ScrollReader({
         ratio = Math.max(0, Math.min(1, el.scrollTop / max));
       }
 
-      if (Math.abs(ratio - lastScrollProgressRef.current) > 0.004) {
-        lastScrollProgressRef.current = ratio;
-        onScrollProgress(ratio);
-      }
       if (scrollSaveTimerRef.current) window.clearTimeout(scrollSaveTimerRef.current);
       scrollSaveTimerRef.current = window.setTimeout(() => {
         onPersistPosition(0, Number(ratio.toFixed(4)));
@@ -2006,7 +1996,7 @@ export function ScrollReader({
   };
 
   const widthPct =
-    isPhonePortrait || (cleanFullscreen && isPhoneLandscape)
+    isPhonePortrait || isPhoneLandscape
       ? 100
       : Math.max(40, Math.min(100, settings.windowWidthPercent ?? 70));
   const padX = Math.round(settings.marginScale * 48);
@@ -2021,7 +2011,6 @@ export function ScrollReader({
   const translateX = pageIndex * pageStep;
   const atBibleStart = pageIndex === 0 && !hasPrevBook;
   const atBibleEnd = pageIndex >= pageCount - 1 && !hasNextBook;
-  const isPagTitlePage = pageIndex === 0;
 
   // Peek data
   const peekBookContent = versePeek
@@ -2063,13 +2052,6 @@ export function ScrollReader({
               paddingRight: `${padX}px`,
             }}
           >
-            <div className="paginated-sheet__header">
-              <span>{isPagTitlePage ? '' : bookContent.book.name.toUpperCase()}</span>
-              <span>
-                {bookContent.book.shortName.toUpperCase()} {pagActiveChapter}
-              </span>
-            </div>
-
             <div ref={pagViewportRef} className="paginated-viewport">
               <div
                 ref={pagFlowRef}
@@ -2099,34 +2081,6 @@ export function ScrollReader({
               {isTwoCol && <div className="paginated-center-rule" aria-hidden="true" />}
             </div>
             <div ref={pagTurnStageRef} className="paginated-turn-stage" aria-hidden="true" />
-
-            <footer className="paginated-sheet__footer">
-              <span className="paginated-sheet__span">{pagVerseSpan}</span>
-
-              <div className="paginated-sheet__pager">
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact"
-                  onClick={goPrevPage}
-                  disabled={atBibleStart}
-                  aria-label="Previous page"
-                >
-                  <IconChevronLeft size={14} />
-                </button>
-                <span className="paginated-sheet__folio">
-                  {pageIndex + 1} / {pageCount}
-                </span>
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact"
-                  onClick={goNextPage}
-                  disabled={atBibleEnd}
-                  aria-label="Next page"
-                >
-                  <IconChevronRight size={14} />
-                </button>
-              </div>
-            </footer>
           </div>
 
           <button
@@ -2187,13 +2141,11 @@ export function ScrollReader({
       <footer className="reader-bottom-dock" aria-label="Reading position and chapter scrubber">
         <span className="reader-bottom-dock__span">
           {isPaginated
-            ? cleanFullscreen
-              ? `${bookContent.book.shortName} ${pagVerseSpan}`
-              : `${bookContent.book.name} ${pagActiveChapter}`
+            ? `${bookContent.book.shortName} ${pagVerseSpan}`
             : scrollVerseSpan}
         </span>
 
-        {isPaginated && cleanFullscreen && (
+        {isPaginated && (
           <div className="paginated-sheet__pager reader-bottom-dock__pager">
             <button
               type="button"

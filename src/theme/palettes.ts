@@ -330,7 +330,7 @@ export function applyPaletteToDocument(palette: BsbPalette, font: FontMeta): voi
   root.style.setProperty('--bsb-accent-subtle', palette.accentSubtle);
   root.style.setProperty('--bsb-selection', palette.selectionBg);
   root.style.setProperty('--bsb-gold', palette.goldLeaf);
-  root.style.setProperty('--bsb-font', font.cssFamily);
+  root.style.setProperty('--bsb-reader-font', font.cssFamily);
 
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', palette.paper);

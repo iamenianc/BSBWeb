@@ -5,14 +5,12 @@ import { AmbientStage } from './AmbientStage';
 export interface ThreeStageHandle {
   triggerPageSweep: (direction: 1 | -1) => void;
   triggerBookRipple: () => void;
-  setScrollFactor: (factor: number) => void;
 }
 
 interface ThreeStageProps {
   palette: BsbPalette;
   atmosphereEnabled: boolean;
   animationsEnabled: boolean;
-  parallaxEnabled: boolean;
   stageRef?: React.MutableRefObject<ThreeStageHandle | null>;
 }
 
@@ -20,7 +18,6 @@ export function ThreeStage({
   palette,
   atmosphereEnabled,
   animationsEnabled,
-  parallaxEnabled,
   stageRef,
 }: ThreeStageProps) {
   const bgContainerRef = useRef<HTMLDivElement | null>(null);
@@ -30,7 +27,6 @@ export function ThreeStage({
     palette,
     atmosphereEnabled,
     animationsEnabled,
-    parallaxEnabled,
   });
 
   useEffect(() => {
@@ -42,7 +38,6 @@ export function ThreeStage({
     const stage = new AmbientStage(bgEl, fxEl, init.palette, {
       atmosphereEnabled: init.atmosphereEnabled,
       animationsEnabled: init.animationsEnabled,
-      parallaxEnabled: init.parallaxEnabled,
     });
     stageInstanceRef.current = stage;
 
@@ -50,7 +45,6 @@ export function ThreeStage({
       stageRef.current = {
         triggerPageSweep: stage.triggerPageSweep.bind(stage),
         triggerBookRipple: stage.triggerBookRipple.bind(stage),
-        setScrollFactor: stage.setScrollFactor.bind(stage),
       };
     }
 
@@ -72,10 +66,6 @@ export function ThreeStage({
   useEffect(() => {
     stageInstanceRef.current?.setAnimationsEnabled(animationsEnabled);
   }, [animationsEnabled]);
-
-  useEffect(() => {
-    stageInstanceRef.current?.setParallaxEnabled(parallaxEnabled);
-  }, [parallaxEnabled]);
 
   return (
     <>
