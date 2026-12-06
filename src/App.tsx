@@ -24,6 +24,7 @@ import { bibleRepo } from './data/bibleRepository';
 import {
   type ActiveTextSelection,
   type CrossRefReturnOrigin,
+  type XrefArrivalFlash,
   type ArchiveTab,
   type BookContent,
   type BookEntity,
@@ -183,6 +184,7 @@ export function App() {
   // Reader interaction state
   const [activeSelection, setActiveSelection] = useState<ActiveTextSelection | null>(null);
   const [xrefReturnOrigin, setXrefReturnOrigin] = useState<CrossRefReturnOrigin | null>(null);
+  const [arrivalFlash, setArrivalFlash] = useState<XrefArrivalFlash | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [pendingUndo, setPendingUndo] = useState<UndoAction | null>(null);
   const [toastPaused, setToastPaused] = useState(false);
@@ -284,6 +286,14 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [toast, pendingUndo, toastPaused]);
 
+  useEffect(() => {
+    if (!arrivalFlash) return;
+    const t = window.setTimeout(() => {
+      setArrivalFlash((cur) => (cur?.nonce === arrivalFlash.nonce ? null : cur));
+    }, 2400);
+    return () => window.clearTimeout(t);
+  }, [arrivalFlash]);
+
   const handleStepFontSize = useCallback(
     (nextSize: number, _silent = false) => {
       const clamped = Math.max(11, Math.min(38, Math.round(nextSize)));
@@ -363,6 +373,7 @@ export function App() {
   const openHome = useCallback((pushHistory = true) => {
     setActiveSelection(null);
     setXrefReturnOrigin(null);
+    setArrivalFlash(null);
     setHistoryMenuOpen(false);
     setChromeRevealed(false);
     setActiveView('HOME');
@@ -1011,11 +1022,19 @@ export function App() {
     [navigateTo],
   );
   const handleJumpTo = useCallback(
-    (bId: number, ch: number, v?: number, origin?: CrossRefReturnOrigin) => {
+    (bId: number, ch: number, v?: number, endV?: number, origin?: CrossRefReturnOrigin) => {
       if (origin) {
         setXrefReturnOrigin((cur) => cur ?? origin);
       }
-      return navigateTo(bId, ch, v, true, 'start', 0, false, Boolean(origin));
+      const startV = v ?? 1;
+      setArrivalFlash({
+        bookId: bId,
+        chapterNumber: ch,
+        startVerse: startV,
+        endVerse: Math.max(startV, endV ?? startV),
+        nonce: Date.now(),
+      });
+      return navigateTo(bId, ch, startV, true, 'start', 0, false, Boolean(origin));
     },
     [navigateTo],
   );
@@ -1307,6 +1326,7 @@ export function App() {
                 loadedBooks={loadedBooks}
                 chapterNumber={currentChapter}
                 targetVerse={targetVerse}
+                arrivalFlash={arrivalFlash}
                 scrollNonce={scrollNonce}
                 landingEdge={landingEdge}
                 chapterEnterDir={chapterEnterDir}

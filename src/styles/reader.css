@@ -511,6 +511,35 @@
   height: 0.8em;
 }
 
+@keyframes bsb-xref-arrival-flash {
+  0% {
+    background-color: transparent;
+  }
+  22% {
+    background-color: color-mix(in srgb, var(--bsb-accent) 26%, transparent);
+  }
+  58% {
+    background-color: color-mix(in srgb, var(--bsb-accent) 18%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.scripture-seg.is-xref-arrival-flash {
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: bsb-xref-arrival-flash 2.1s cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scripture-seg.is-xref-arrival-flash {
+    animation: none;
+    background-color: color-mix(in srgb, var(--bsb-accent) 16%, transparent);
+  }
+}
+
 .right-gutter-stack {
   position: absolute;
   right: -28px;

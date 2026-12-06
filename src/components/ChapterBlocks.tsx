@@ -237,6 +237,7 @@ export interface ChapterSectionProps {
   showSectionHeadings: boolean;
   chapterNumeralStyle: ChapterNumeralStyle;
   highlightPalette: Record<HighlightColorKey, HighlightPigment>;
+  arrivalFlashRange?: { startVerse: number; endVerse: number; nonce: number } | null;
   disableSingleTapWordSelect?: boolean;
   onSelectVerseWord: (bookId: number, chapter: number, verse: number, wordIdx: number) => void;
   onPeekVerse: (
@@ -279,6 +280,7 @@ export const ChapterSection = memo(function ChapterSection({
   showSectionHeadings,
   chapterNumeralStyle,
   highlightPalette,
+  arrivalFlashRange = null,
   disableSingleTapWordSelect = false,
   onSelectVerseWord,
   onPeekVerse,
@@ -551,10 +553,16 @@ export const ChapterSection = memo(function ChapterSection({
         segChildren = runs;
       }
 
+      const isArrivalFlash = Boolean(
+        arrivalFlashRange &&
+          seg.verseNumber >= arrivalFlashRange.startVerse &&
+          seg.verseNumber <= arrivalFlashRange.endVerse,
+      );
+
       nodes.push(
         <span
-          key={`seg-${seg.id}`}
-          className={`scripture-seg${isPeeked ? ' is-verse-peeked' : ''}`}
+          key={isArrivalFlash ? `seg-${seg.id}-flash-${arrivalFlashRange?.nonce}` : `seg-${seg.id}`}
+          className={`scripture-seg${isPeeked ? ' is-verse-peeked' : ''}${isArrivalFlash ? ' is-xref-arrival-flash' : ''}`}
           data-seg-book={bc.book.id}
           data-seg-ch={block.chapterNumber}
           data-seg-v={seg.verseNumber}

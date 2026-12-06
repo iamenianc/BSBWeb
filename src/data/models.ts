@@ -219,6 +219,14 @@ export interface CrossRefReturnOrigin {
   label: string;
 }
 
+export interface XrefArrivalFlash {
+  bookId: number;
+  chapterNumber: number;
+  startVerse: number;
+  endVerse: number;
+  nonce: number;
+}
+
 export type ReadingTheme =
   | 'WARM_CREAM'
   | 'MUTED_STONE'

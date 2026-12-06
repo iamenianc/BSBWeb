@@ -13,6 +13,7 @@ import {
   type OmittedVerseEntity,
   type ReaderSettings,
   type WebUserArchive,
+  type XrefArrivalFlash,
   verseIdOf,
   verseKey,
 } from '../data/models';
@@ -45,6 +46,7 @@ interface ScrollReaderProps {
   loadedBooks: BookContent[];
   chapterNumber: number;
   targetVerse: number | null;
+  arrivalFlash?: XrefArrivalFlash | null;
   scrollNonce: number;
   landingEdge: 'restore' | 'start' | 'end';
   chapterEnterDir: 1 | -1 | 0;
@@ -88,7 +90,13 @@ interface ScrollReaderProps {
   onEnsurePrevBook: () => void;
   onActiveScrollChapter: (bookId: number, chapter: number, scrollRatio: number) => void;
   onScrubToPassage: (bookId: number, chapter: number) => void;
-  onJumpTo: (bookId: number, chapter: number, verse?: number, origin?: CrossRefReturnOrigin) => void;
+  onJumpTo: (
+    bookId: number,
+    chapter: number,
+    verse?: number,
+    endVerse?: number,
+    origin?: CrossRefReturnOrigin,
+  ) => void;
   onPersistPosition: (pageIndex: number, scrollRatio: number) => void;
   onPageTurnAnimation: (dir: 1 | -1) => void;
   onStepFontSize: (nextSize: number, silent?: boolean) => void;
@@ -122,6 +130,7 @@ export function ScrollReader({
   loadedBooks,
   chapterNumber,
   targetVerse,
+  arrivalFlash = null,
   scrollNonce,
   landingEdge,
   chapterEnterDir,
@@ -630,13 +639,26 @@ export function ScrollReader({
     const total = Math.max(1, Math.ceil((flow.scrollWidth + gap - 2) / step));
 
     const flowLeft = flow.getBoundingClientRect().left;
+    const firstBoxLeft = (el: HTMLElement): number => {
+      const rects = el.getClientRects();
+      const firstRect = rects.length > 0 ? rects[0] : null;
+      return (firstRect ? firstRect.left : el.getBoundingClientRect().left) - flowLeft;
+    };
     const vEls = flow.querySelectorAll<HTMLElement>('[data-pag-verse]');
     const vOffsets: Array<{ ch: number; v: number; x: number }> = [];
     for (const vel of vEls) {
       const ch = Number(vel.dataset.pagChapter);
       const v = Number(vel.dataset.pagVerse);
       if (!Number.isFinite(ch) || !Number.isFinite(v)) continue;
-      vOffsets.push({ ch, v, x: vel.getBoundingClientRect().left - flowLeft });
+      const nextSib = vel.nextElementSibling as HTMLElement | null;
+      const anchor =
+        nextSib &&
+        nextSib.classList.contains('scripture-seg') &&
+        Number(nextSib.dataset.segCh) === ch &&
+        Number(nextSib.dataset.segV) === v
+          ? nextSib
+          : vel;
+      vOffsets.push({ ch, v, x: firstBoxLeft(anchor) });
     }
     vOffsets.sort((a, b) => a.x - b.x || a.ch - b.ch || a.v - b.v);
     pagVerseOffsetsRef.current = vOffsets;
@@ -646,8 +668,11 @@ export function ScrollReader({
     for (const cel of chEls) {
       const ch = Number(cel.dataset.pagChapterStart);
       if (!Number.isFinite(ch)) continue;
-      const anchor = cel.querySelector<HTMLElement>('[data-pag-verse]') ?? cel;
-      chOffsets.push({ ch, x: anchor.getBoundingClientRect().left - flowLeft });
+      const anchor =
+        cel.querySelector<HTMLElement>('.scripture-seg') ??
+        cel.querySelector<HTMLElement>('[data-pag-verse]') ??
+        cel;
+      chOffsets.push({ ch, x: firstBoxLeft(anchor) });
     }
     chOffsets.sort((a, b) => a.x - b.x || a.ch - b.ch);
     pagChapterOffsetsRef.current = chOffsets;
@@ -658,16 +683,16 @@ export function ScrollReader({
 
   const findPaginatedPageForLocation = useCallback(
     (ch: number, verse: number | null, step: number, total: number): number => {
-      if (verse && verse > 1) {
+      if (verse != null && verse >= 1) {
         const hit = pagVerseOffsetsRef.current.find((item) => item.ch === ch && item.v === verse);
         if (hit) {
-          return Math.max(0, Math.min(total - 1, Math.floor(hit.x / Math.max(1, step))));
+          return Math.max(0, Math.min(total - 1, Math.floor((hit.x + 2) / Math.max(1, step))));
         }
       }
-      if (ch > 1) {
+      if (ch > 1 || (ch === 1 && verse != null && verse >= 1)) {
         const chHit = pagChapterOffsetsRef.current.find((item) => item.ch === ch);
         if (chHit) {
-          return Math.max(0, Math.min(total - 1, Math.floor(chHit.x / Math.max(1, step))));
+          return Math.max(0, Math.min(total - 1, Math.floor((chHit.x + 2) / Math.max(1, step))));
         }
       }
       return 0;
@@ -1446,13 +1471,37 @@ export function ScrollReader({
     const chSel = `[data-scroll-chapter="${bookContent.book.id}:${chapterNumber}"]`;
     const chEl = el.querySelector(chSel) as HTMLElement | null;
 
-    if (targetVerse && targetVerse > 1 && chEl) {
-      const targetEl = chEl.querySelector(`[data-verse="${targetVerse}"]`);
+    if (targetVerse != null && targetVerse >= 1 && chEl) {
+      const findTargetEl = () =>
+        chEl.querySelector<HTMLElement>(
+          `.scripture-seg[data-seg-ch="${chapterNumber}"][data-seg-v="${targetVerse}"]`,
+        ) ?? chEl.querySelector<HTMLElement>(`[data-verse="${targetVerse}"]`);
+      const alignTarget = (node: HTMLElement) => {
+        const elRect = el.getBoundingClientRect();
+        const nodeRect = node.getBoundingClientRect();
+        const topOffset = Math.min(110, Math.round(el.clientHeight * 0.16));
+        const destTop = Math.max(0, nodeRect.top - elRect.top + el.scrollTop - topOffset);
+        el.scrollTo({ top: destTop, behavior: 'auto' });
+      };
+      const targetEl = findTargetEl();
       if (targetEl) {
-        targetEl.scrollIntoView({ behavior: 'auto', block: 'center' });
+        alignTarget(targetEl);
         restoredScrollKeyRef.current = chapterKey;
         checkInfiniteBounds(el);
-        return;
+        let r2 = 0;
+        const r1 = requestAnimationFrame(() => {
+          r2 = requestAnimationFrame(() => {
+            const settled = findTargetEl();
+            if (settled) {
+              alignTarget(settled);
+            }
+            updateVisibleScrollSpan(el);
+          });
+        });
+        return () => {
+          cancelAnimationFrame(r1);
+          if (r2) cancelAnimationFrame(r2);
+        };
       }
     }
 
@@ -1900,6 +1949,13 @@ export function ScrollReader({
         showSectionHeadings={settings.showSectionHeadings}
         chapterNumeralStyle={settings.chapterNumeralStyle}
         highlightPalette={palette.highlights}
+        arrivalFlashRange={
+          arrivalFlash &&
+          arrivalFlash.bookId === bc.book.id &&
+          arrivalFlash.chapterNumber === chapterNum
+            ? arrivalFlash
+            : null
+        }
         disableSingleTapWordSelect={isPhonePortrait}
         onSelectVerseWord={onSelectVerseWord}
         onPeekVerse={handlePeekVerse}
@@ -2233,9 +2289,9 @@ export function ScrollReader({
           sheet={referenceSheet}
           showAllXrefs={showAllXrefs}
           onShowAllXrefs={() => setShowAllXrefs(true)}
-          onJumpTo={(bId, ch, v) => {
+          onJumpTo={(bId, ch, v, endV) => {
             const originVerse = referenceSheet.verseNumbers[0] ?? 1;
-            onJumpTo(bId, ch, v, {
+            onJumpTo(bId, ch, v, endV, {
               bookId: referenceSheet.bookId,
               bookShortName: referenceSheet.bookShortName,
               chapterNumber: referenceSheet.chapterNumber,

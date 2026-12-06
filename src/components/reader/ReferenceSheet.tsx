@@ -20,7 +20,7 @@ interface ReferenceSheetProps {
   sheet: ReferenceSheetState;
   showAllXrefs: boolean;
   onShowAllXrefs: () => void;
-  onJumpTo: (bookId: number, chapter: number, verse?: number) => void;
+  onJumpTo: (bookId: number, chapter: number, verse?: number, endVerse?: number) => void;
   onClose: () => void;
 }
 
@@ -109,11 +109,19 @@ export function ReferenceSheet({
                 className="ref-xref-item"
                 onClick={() => {
                   if (item.crossRef.targetBookId && item.crossRef.targetStartChapter) {
+                    const startV = item.crossRef.targetStartVerse ?? 1;
+                    const sameChapter =
+                      item.crossRef.targetEndChapter == null ||
+                      item.crossRef.targetEndChapter === item.crossRef.targetStartChapter;
+                    const endV = sameChapter
+                      ? Math.max(startV, item.crossRef.targetEndVerse ?? startV)
+                      : startV;
                     onClose();
                     onJumpTo(
                       item.crossRef.targetBookId,
                       item.crossRef.targetStartChapter,
-                      item.crossRef.targetStartVerse ?? 1,
+                      startV,
+                      endV,
                     );
                   }
                 }}
