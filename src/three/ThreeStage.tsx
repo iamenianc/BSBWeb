@@ -4,7 +4,6 @@ import { AmbientStage } from './AmbientStage';
 
 export interface ThreeStageHandle {
   triggerPageSweep: (direction: 1 | -1) => void;
-  triggerBookRipple: () => void;
 }
 
 interface ThreeStageProps {
@@ -44,7 +43,6 @@ export function ThreeStage({
     if (stageRef) {
       stageRef.current = {
         triggerPageSweep: stage.triggerPageSweep.bind(stage),
-        triggerBookRipple: stage.triggerBookRipple.bind(stage),
       };
     }
 

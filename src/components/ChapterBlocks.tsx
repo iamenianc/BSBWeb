@@ -102,7 +102,7 @@ function computeLocalCharOffset(segEl: HTMLElement, targetNode: Node, targetOffs
   return found ? acc : 0;
 }
 
-function resolveSegmentTap(
+export function resolveSegmentTap(
   blockEl: HTMLElement,
   targetEl: HTMLElement,
   clientX: number,
@@ -233,6 +233,7 @@ export interface ChapterSectionProps {
   showSectionHeadings: boolean;
   chapterNumeralStyle: ChapterNumeralStyle;
   highlightPalette: Record<HighlightColorKey, HighlightPigment>;
+  disableSingleTapWordSelect?: boolean;
   onSelectVerseWord: (bookId: number, chapter: number, verse: number, wordIdx: number) => void;
   onPeekVerse: (
     bookId: number,
@@ -274,6 +275,7 @@ export const ChapterSection = memo(function ChapterSection({
   showSectionHeadings,
   chapterNumeralStyle,
   highlightPalette,
+  disableSingleTapWordSelect = false,
   onSelectVerseWord,
   onPeekVerse,
   onOpenReferences,
@@ -300,6 +302,8 @@ export const ChapterSection = memo(function ChapterSection({
       }
       return;
     }
+
+    if (disableSingleTapWordSelect) return;
 
     if (
       target.closest(

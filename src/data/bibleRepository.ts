@@ -443,7 +443,7 @@ class BibleRepository {
     });
   }
 
-  async getBooks(order: CanonOrder = 'PROTESTANT'): Promise<BookEntity[]> {
+  async getBooks(_order: CanonOrder = 'PROTESTANT'): Promise<BookEntity[]> {
     if (!this.booksCache) {
       if (!this.booksInFlight) {
         this.booksInFlight = (async () => {
@@ -458,11 +458,7 @@ class BibleRepository {
       }
       await this.booksInFlight;
     }
-    const base = this.booksCache ?? [];
-    if (order === 'TANAKH') {
-      return [...base].sort((a, b) => a.tanakhOrder - b.tanakhOrder);
-    }
-    return base;
+    return this.booksCache ?? [];
   }
 
   async getBookContent(bookId: number): Promise<BookContent> {

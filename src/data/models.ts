@@ -210,7 +210,7 @@ export type FontChoice =
   | 'ATKINSON_HYPERLEGIBLE';
 
 export type ReadingMode = 'PAGINATED' | 'SCROLL';
-export type CanonOrder = 'PROTESTANT' | 'TANAKH';
+export type CanonOrder = 'PROTESTANT';
 export type CopyFormat = 'WITH_CITATION' | 'PLAIN_PROSE' | 'WITH_VERSE_NUMBERS';
 export type ChapterNumeralStyle = 'MARGIN' | 'DROP';
 export type SearchScopeFilter = 'ALL' | 'OT' | 'NT' | 'CURRENT_BOOK';

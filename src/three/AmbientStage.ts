@@ -83,7 +83,7 @@ function createMoteSprite(hexColor: string): HTMLCanvasElement {
 /**
  * Lightweight 2D Canvas atmospheric backdrop & transition FX stage.
  * Renders subtle rag-paper grain, warm lamp glow, drifting dust motes,
- * page-turn breeze impulses, and book-jump radial ripples with zero WebGL overhead.
+ * and page-turn breeze impulses with zero WebGL overhead.
  */
 export class AmbientStage {
   private bgContainer: HTMLElement;
@@ -115,8 +115,6 @@ export class AmbientStage {
 
   private breezeVelX = 0;
   private breezeOffsetX = 0;
-  private rippleActive = false;
-  private rippleProgress = 0;
 
   private fxCleared = true;
   private bgDirty = true;
@@ -210,8 +208,6 @@ export class AmbientStage {
     this.animationsEnabled = enabled;
     if (!enabled) {
       this.breezeVelX = 0;
-      this.rippleActive = false;
-      this.rippleProgress = 0;
     }
     this.scheduleFrame();
   }
@@ -219,13 +215,6 @@ export class AmbientStage {
   public triggerPageSweep(direction: 1 | -1): void {
     if (this.reducedMotion || !this.animationsEnabled) return;
     this.breezeVelX = -direction * 0.012;
-    this.scheduleFrame();
-  }
-
-  public triggerBookRipple(): void {
-    if (this.reducedMotion || !this.animationsEnabled) return;
-    this.rippleProgress = 0.001;
-    this.rippleActive = true;
     this.scheduleFrame();
   }
 
@@ -257,8 +246,6 @@ export class AmbientStage {
   private handleReducedMotionChange = (e: MediaQueryListEvent): void => {
     this.reducedMotion = e.matches;
     if (this.reducedMotion) {
-      this.rippleActive = false;
-      this.rippleProgress = 0;
       this.breezeVelX = 0;
       this.breezeOffsetX = 0;
     }
@@ -350,7 +337,7 @@ export class AmbientStage {
 
     const w = this.width;
     const h = this.height;
-    const hasFx = this.showFgMotes || this.rippleActive;
+    const hasFx = this.showFgMotes;
 
     if (!hasFx) {
       if (!this.fxCleared) {
@@ -374,37 +361,6 @@ export class AmbientStage {
       }
       ctx.restore();
     }
-
-    if (this.rippleActive && this.rippleProgress > 0 && this.rippleProgress < 1) {
-      const p = this.rippleProgress;
-      const fade = Math.sin(p * Math.PI) * (1 - p * 0.25);
-      const [gr, gg, gb] = hexToRgb(this.palette.goldLeaf);
-      const [ar, ag, ab] = hexToRgb(this.palette.accent);
-      const cr = Math.round(gr * 0.62 + ar * 0.38);
-      const cg = Math.round(gg * 0.62 + ag * 0.38);
-      const cb = Math.round(gb * 0.62 + ab * 0.38);
-      const baseAlpha = fade * (this.palette.isDark ? 0.22 : 0.18);
-      const maxDim = Math.max(w, h) * 0.6;
-      const cx = w * 0.5;
-      const cy = h * 0.5;
-
-      ctx.save();
-      ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${baseAlpha})`;
-      ctx.lineWidth = Math.max(1.5, maxDim * 0.014);
-      ctx.beginPath();
-      ctx.arc(cx, cy, p * maxDim * 0.95, 0, Math.PI * 2);
-      ctx.stroke();
-
-      const p2 = Math.max(0, p - 0.14);
-      if (p2 > 0) {
-        ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${baseAlpha * 0.5})`;
-        ctx.lineWidth = Math.max(1, maxDim * 0.009);
-        ctx.beginPath();
-        ctx.arc(cx, cy, p2 * maxDim * 0.85, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
   }
 
   private animate = (): void => {
@@ -423,15 +379,7 @@ export class AmbientStage {
       this.breezeOffsetX *= Math.pow(0.96, decayScale);
     }
 
-    if (this.rippleActive) {
-      this.rippleProgress += dt / 0.95;
-      if (this.rippleProgress >= 1) {
-        this.rippleActive = false;
-        this.rippleProgress = 0;
-      }
-    }
-
-    const minBgInterval = this.isCoarsePointer && !this.rippleActive ? 50 : 0;
+    const minBgInterval = this.isCoarsePointer ? 50 : 0;
     const shouldRenderBg =
       this.bgDirty || (this.showBgMotes && now - this.lastBgFrameAt >= minBgInterval);
 
@@ -446,7 +394,6 @@ export class AmbientStage {
     const keepLooping =
       this.showBgMotes ||
       this.showFgMotes ||
-      this.rippleActive ||
       Math.abs(this.breezeVelX) > 1e-4 ||
       Math.abs(this.breezeOffsetX) > 1e-4;
 

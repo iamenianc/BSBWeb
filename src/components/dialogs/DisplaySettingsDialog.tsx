@@ -25,7 +25,6 @@ export function DisplaySettingsDialog({
   onClose,
 }: DisplaySettingsDialogProps) {
   const isPaginated = settings.readingMode === 'PAGINATED';
-  const isTouch = useMediaMatches('(pointer: coarse)');
   const { isPhonePortrait } = useViewportFlags();
   const reducedMotion = useMediaMatches('(prefers-reduced-motion: reduce)');
   const isLargePrint = settings.fontSizeSp >= 24;
@@ -45,7 +44,6 @@ export function DisplaySettingsDialog({
                 onClick={() => onUpdate((s) => ({ ...s, fontChoice: f.choice }))}
               >
                 <strong>{f.label}</strong>
-                <small>{f.subtitle}</small>
               </button>
             ))}
           </div>
@@ -236,7 +234,7 @@ export function DisplaySettingsDialog({
               checked={settings.justifyText}
               onChange={(e) => onUpdate((s) => ({ ...s, justifyText: e.target.checked }))}
             />
-            <span>{isPaginated ? 'Justify prose columns' : 'Justify prose paragraphs'}</span>
+            <span>Justify text</span>
           </label>
         </div>
 
@@ -280,7 +278,7 @@ export function DisplaySettingsDialog({
                 checked={settings.followSystemTheme}
                 onChange={(e) => onUpdate((s) => ({ ...s, followSystemTheme: e.target.checked }))}
               />
-              <span>Follow system light / dark</span>
+              <span>Follow system theme</span>
             </label>
 
             {settings.followSystemTheme && (
@@ -328,11 +326,7 @@ export function DisplaySettingsDialog({
                 checked={settings.pageTurnAnimations}
                 onChange={(e) => onUpdate((s) => ({ ...s, pageTurnAnimations: e.target.checked }))}
               />
-              <span>
-                {isPaginated
-                  ? '3D transition animations (page turn, sweep & chapter ripple)'
-                  : '3D transition animations (chapter turn, sweep & ripple)'}
-              </span>
+              <span>Page animations</span>
             </label>
 
             <label className="toggle-row">
@@ -341,14 +335,10 @@ export function DisplaySettingsDialog({
                 checked={settings.ambientAtmosphere}
                 onChange={(e) => onUpdate((s) => ({ ...s, ambientAtmosphere: e.target.checked }))}
               />
-              <span>Ambient rag-paper light &amp; subtle atmosphere</span>
+              <span>Ambient atmosphere</span>
             </label>
 
-            {reducedMotion && (
-              <p className="settings-note">
-                Your system’s Reduced Motion preference is active, so 3D motion is paused.
-              </p>
-            )}
+            {reducedMotion && <p className="settings-note">Reduced motion active</p>}
           </div>
           <div className="settings-section">
             <h2 className="settings-label">Reading Mode</h2>
@@ -399,7 +389,7 @@ export function DisplaySettingsDialog({
                 checked={settings.showVerseNumbers}
                 onChange={(e) => onUpdate((s) => ({ ...s, showVerseNumbers: e.target.checked }))}
               />
-              <span>Inline Verse Numbers</span>
+              <span>Verse Numbers</span>
             </label>
 
             <label className="toggle-row">
@@ -408,7 +398,7 @@ export function DisplaySettingsDialog({
                 checked={settings.showSectionHeadings}
                 onChange={(e) => onUpdate((s) => ({ ...s, showSectionHeadings: e.target.checked }))}
               />
-              <span>Editorial Section Headings</span>
+              <span>Section Headings</span>
             </label>
 
             <label className="toggle-row">
@@ -417,7 +407,7 @@ export function DisplaySettingsDialog({
                 checked={settings.redLetterEnabled}
                 onChange={(e) => onUpdate((s) => ({ ...s, redLetterEnabled: e.target.checked }))}
               />
-              <span>Words of Jesus (Red-Letter)</span>
+              <span>Red-Letter</span>
             </label>
           </div>
 
@@ -470,41 +460,6 @@ export function DisplaySettingsDialog({
                 />
               </label>
             </div>
-          </div>
-
-          <div className="settings-section">
-            <h2 className="settings-label">
-              {isTouch
-                ? isPaginated
-                  ? 'Touch Controls (Pages)'
-                  : 'Touch Controls (Scroll)'
-                : isPaginated
-                  ? 'Controls & Shortcuts (Pages)'
-                  : 'Controls & Shortcuts (Scroll)'}
-            </h2>
-            {isTouch ? (
-              <p className="shortcuts-hint">
-                {isPaginated
-                  ? 'Swipe left or right (or tap page edges) to turn pages · Pinch to resize text · Tap any word to highlight, note, bookmark, or copy.'
-                  : 'Scroll continuously across chapters & books · Pinch to resize text · Tap any word to highlight, note, bookmark, or copy.'}
-              </p>
-            ) : isPaginated ? (
-              <p className="shortcuts-hint">
-                <code>←</code> / <code>→</code>, <code>Space</code>, or wheel turns pages ·{' '}
-                <code>[</code> / <code>]</code> chapters · <code>+</code> / <code>-</code> /{' '}
-                <code>0</code> text size · <code>/</code> or <code>Ctrl+K</code> search ·{' '}
-                <code>B</code> books · <code>A</code> archive · <code>M</code> switch to Scroll ·{' '}
-                <code>T</code> settings.
-              </p>
-            ) : (
-              <p className="shortcuts-hint">
-                Scroll continuously across chapters &amp; books · <code>←</code> / <code>→</code> or{' '}
-                <code>[</code> / <code>]</code> steps chapters · <code>+</code> / <code>-</code> /{' '}
-                <code>0</code> text size · <code>/</code> or <code>Ctrl+K</code> search ·{' '}
-                <code>B</code> books · <code>A</code> archive · <code>M</code> switch to Pages ·{' '}
-                <code>T</code> settings.
-              </p>
-            )}
           </div>
       </div>
     </ModalDialog>

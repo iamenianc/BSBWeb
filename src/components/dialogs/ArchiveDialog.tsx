@@ -1,5 +1,5 @@
 ﻿import type { ArchiveTab, WebUserArchive } from '../../data/models';
-import { ModalDialog, useMediaMatches } from './ModalDialog';
+import { ModalDialog } from './ModalDialog';
 
 /* ---------------- Study Archive Dialog ---------------- */
 
@@ -26,9 +26,6 @@ export function ArchiveDialog({
   onRemoveBookmark,
   onClose,
 }: ArchiveDialogProps) {
-  const isTouch = useMediaMatches('(pointer: coarse)');
-  const selectWordVerb = isTouch ? 'Tap' : 'Click';
-
   return (
     <ModalDialog open={open} title="Study Archive" onClose={onClose} wide>
       <div
@@ -73,9 +70,7 @@ export function ArchiveDialog({
       <div className="archive-list">
         {tab === 'HIGHLIGHTS' &&
           (archive.highlights.length === 0 ? (
-            <p className="empty-state">
-              No highlights yet. {selectWordVerb} any word while reading to highlight.
-            </p>
+            <p className="empty-state">No highlights</p>
           ) : (
             [...archive.highlights].reverse().map((hl) => (
               <div key={hl.id} className="archive-row">
@@ -106,9 +101,7 @@ export function ArchiveDialog({
 
         {tab === 'NOTES' &&
           (archive.notes.length === 0 ? (
-            <p className="empty-state">
-              No margin notes yet. {selectWordVerb} any word and choose Note to write one.
-            </p>
+            <p className="empty-state">No notes</p>
           ) : (
             [...archive.notes].reverse().map((n) => (
               <div key={n.verseId} className="archive-row">
@@ -138,9 +131,7 @@ export function ArchiveDialog({
 
         {tab === 'BOOKMARKS' &&
           (archive.bookmarks.length === 0 ? (
-            <p className="empty-state">
-              No bookmarks saved yet. {selectWordVerb} any word and choose Bookmark to save a verse.
-            </p>
+            <p className="empty-state">No bookmarks</p>
           ) : (
             [...archive.bookmarks].reverse().map((b) => (
               <div key={b.verseId} className="archive-row">
@@ -167,7 +158,7 @@ export function ArchiveDialog({
 
         {tab === 'HISTORY' &&
           (archive.history.length === 0 ? (
-            <p className="empty-state">Your reading history will appear here.</p>
+            <p className="empty-state">No recent history</p>
           ) : (
             archive.history.map((h) => (
               <div key={`${h.bookId}-${h.chapterNumber}-${h.visitedAt}`} className="archive-row">

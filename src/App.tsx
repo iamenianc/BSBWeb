@@ -162,6 +162,24 @@ export function App() {
 
   const { isPhoneLandscape } = useViewportFlags();
   const [chromeRevealed, setChromeRevealed] = useState<boolean>(false);
+  const chromeDismissedAtRef = useRef<number>(0);
+
+  // Prevent browser edge-swipe back/forward navigation (e.g. iOS Safari left/right edge swipe)
+  useEffect(() => {
+    const EDGE_ZONE_PX = 32;
+    const onEdgeTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      if (!touch) return;
+      const x = touch.clientX;
+      if (x > EDGE_ZONE_PX && x < window.innerWidth - EDGE_ZONE_PX) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, a, input, textarea, select, [role="slider"]')) return;
+      e.preventDefault();
+    };
+    window.addEventListener('touchstart', onEdgeTouchStart, { passive: false });
+    return () => window.removeEventListener('touchstart', onEdgeTouchStart);
+  }, []);
 
   // Auto-hide revealed nav/command bars when clicking or touching outside them
   useEffect(() => {
@@ -172,11 +190,17 @@ export function App() {
       if (target.closest('.top-bar, .reader-bottom-dock, .fullscreen-menu-reveal, dialog')) {
         return;
       }
+      chromeDismissedAtRef.current = performance.now();
       setChromeRevealed(false);
     };
     window.addEventListener('pointerdown', onPointerDown, true);
     return () => window.removeEventListener('pointerdown', onPointerDown, true);
   }, [chromeRevealed]);
+
+  const handleRevealChrome = useCallback(() => {
+    if (performance.now() - chromeDismissedAtRef.current < 400) return;
+    setChromeRevealed(true);
+  }, []);
 
   // Hide nav/command bars when any modal dialog opens
   useEffect(() => {
@@ -203,31 +227,15 @@ export function App() {
     [updateSettings],
   );
 
-  // Load books list when canon order changes
-  useEffect(() => {
-    let cancelled = false;
-    bibleRepo
-      .getBooks(settings.canonOrder)
-      .then((list) => {
-        if (!cancelled) setBooks(list);
-      })
-      .catch(() => {
-        // Handled by initial startup error UI if no books loaded
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [settings.canonOrder]);
-
   // Initial startup (check URL hash #JHN/3/16 or persisted lastRead)
   useEffect(() => {
     let cancelled = false;
-    const { canonOrder, lastRead } = initialStartupSettingsRef.current;
+    const { lastRead } = initialStartupSettingsRef.current;
     (async () => {
       setLoading(true);
       setLoadError(null);
       try {
-        const allBooks = await bibleRepo.getBooks(canonOrder);
+        const allBooks = await bibleRepo.getBooks();
         if (cancelled) return;
         setBooks(allBooks);
 
@@ -379,9 +387,6 @@ export function App() {
         }
       }
 
-      if (bookChanged || (bookContent != null && currentChapter !== clampedCh && animDir === 0)) {
-        stageRef.current?.triggerBookRipple();
-      }
       if (dir !== 0) {
         stageRef.current?.triggerPageSweep(dir);
       }
@@ -734,6 +739,38 @@ export function App() {
           ev > sv
             ? `${targetBook.book.shortName} ${targetChapter}:${sv}–${ev}`
             : `${targetBook.book.shortName} ${targetChapter}:${sv}`,
+        existingHighlightId: existingHl?.id,
+      });
+    },
+    [],
+  );
+
+  const handleSelectVerse = useCallback(
+    (targetBookId: number, targetChapter: number, verse: number) => {
+      const targetBook =
+        loadedBooksRef.current.find((b) => b.book.id === targetBookId) ??
+        (bookContentRef.current?.book.id === targetBookId ? bookContentRef.current : null);
+      if (!targetBook) return;
+      const lastWord = Math.max(0, targetBook.wordCountForVerse(targetChapter, verse) - 1);
+      const exactQuote = targetBook.extractWordRangeQuote(targetChapter, verse, 0, verse, lastWord);
+      const existingHl = highlightsRef.current.find(
+        (h) =>
+          h.bookId === targetBook.book.id &&
+          h.chapterNumber === targetChapter &&
+          verse >= h.verseNumber &&
+          verse <= Math.max(h.verseNumber, h.endVerse),
+      );
+      setActiveSelection({
+        bookId: targetBook.book.id,
+        bookName: targetBook.book.name,
+        bookShortName: targetBook.book.shortName,
+        chapterNumber: targetChapter,
+        startVerse: verse,
+        endVerse: verse,
+        startWordIdx: 0,
+        endWordIdx: lastWord,
+        exactQuote,
+        referenceLabel: `${targetBook.book.shortName} ${targetChapter}:${verse}`,
         existingHighlightId: existingHl?.id,
       });
     },
@@ -1102,7 +1139,9 @@ export function App() {
             navRef={readerNavRef}
             onClearOmittedNotice={handleClearOmittedNotice}
             onSelectVerseWord={handleSelectVerseWord}
+            onSelectVerse={handleSelectVerse}
             onSelectWholeVerse={handleSelectWholeVerse}
+            onRevealChrome={handleRevealChrome}
             onClearSelection={handleClearSelection}
             onApplyHighlight={handleApplyHighlight}
             onRemoveHighlight={handleRemoveHighlightFromReader}
@@ -1134,13 +1173,11 @@ export function App() {
         currentBookId={bookContent?.book.id ?? 1}
         currentChapter={currentChapter}
         initialBookId={pickerInitialBookId}
-        canonOrder={settings.canonOrder}
         filterTestament={settings.pickerTestamentFilter}
         visitedChaptersByBook={archive.visitedChaptersByBook}
         onChangeFilterTestament={(filter) =>
           updateSettings((s) => ({ ...s, pickerTestamentFilter: filter }))
         }
-        onChangeCanonOrder={(order) => updateSettings((s) => ({ ...s, canonOrder: order }))}
         onSelectPassage={(bId, ch, v) => navigateTo(bId, ch, v, true)}
         onQuickJump={async (q) => {
           try {

@@ -49,7 +49,7 @@ const VALID_FONTS = new Set<FontChoice>([
   'ATKINSON_HYPERLEGIBLE',
 ]);
 
-const VALID_CANONS = new Set<CanonOrder>(['PROTESTANT', 'TANAKH']);
+const VALID_CANONS = new Set<CanonOrder>(['PROTESTANT']);
 const VALID_COPY_FORMATS = new Set<CopyFormat>([
   'WITH_CITATION',
   'PLAIN_PROSE',

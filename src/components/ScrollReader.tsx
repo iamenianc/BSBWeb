@@ -17,7 +17,7 @@ import {
 } from '../data/models';
 import type { BsbPalette } from '../theme/palettes';
 import { isMobilePortraitViewport, useViewportFlags } from '../utils/viewport';
-import { ChapterSection } from './ChapterBlocks';
+import { ChapterSection, resolveSegmentTap } from './ChapterBlocks';
 import { IconChevronLeft, IconChevronRight } from './Icons';
 import { ReaderBottomDock, type ScrubberScope } from './reader/ReaderBottomDock';
 import { ReferenceSheet, type ReferenceSheetState } from './reader/ReferenceSheet';
@@ -62,7 +62,9 @@ interface ScrollReaderProps {
   navRef?: React.MutableRefObject<ReaderNavHandle | null>;
   onClearOmittedNotice: () => void;
   onSelectVerseWord: (bookId: number, chapter: number, verse: number, wordIdx: number) => void;
+  onSelectVerse: (bookId: number, chapter: number, verse: number) => void;
   onSelectWholeVerse: () => void;
+  onRevealChrome?: () => void;
   onClearSelection: () => void;
   onApplyHighlight: (color: HighlightColorKey, style: HighlightStyleKey) => void;
   onRemoveHighlight: (id: number) => void;
@@ -137,7 +139,9 @@ export function ScrollReader({
   navRef,
   onClearOmittedNotice,
   onSelectVerseWord,
+  onSelectVerse,
   onSelectWholeVerse,
+  onRevealChrome,
   onClearSelection,
   onApplyHighlight,
   onRemoveHighlight,
@@ -242,6 +246,9 @@ export function ScrollReader({
   const pagChapterOffsetsRef = useRef<Array<{ ch: number; x: number }>>([]);
   const scrollChaptersRef = useRef<HTMLElement[]>([]);
   const lastMeasuredSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
+  const lastGestureAtRef = useRef<number>(0);
+  const singleTapTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number; count: number } | null>(null);
 
   const refSheetReqIdRef = useRef(0);
   const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -591,6 +598,9 @@ export function ScrollReader({
         if (matchedCh != null) {
           setPagActiveChapter(matchedCh);
           setPagVerseSpan(`${matchedCh}:1`);
+        } else if (targetPageIdx === 0) {
+          setPagActiveChapter(1);
+          setPagVerseSpan('');
         }
       }
     },
@@ -800,7 +810,7 @@ export function ScrollReader({
           if (!secEl.classList.contains('paginated-chapter-section')) {
             const fr = secEl.getClientRects()[0] || r;
             const w = document.createElement('div');
-            w.style.cssText = `position:absolute;left:${fr.left - vpRect.left}px;top:${fr.top - vpRect.top}px;width:${fr.width}px;`;
+            w.style.cssText = `position:absolute;left:${fr.left - vpRect.left}px;top:${fr.top - vpRect.top}px;width:${fr.width}px;height:${fr.height}px;`;
             const clone = secEl.cloneNode(true) as HTMLElement;
             clone.style.marginTop = '0';
             clone.style.marginBottom = '0';
@@ -1685,6 +1695,7 @@ export function ScrollReader({
     const onTouchEnd = (e: TouchEvent) => {
       if (e.touches.length < 2) {
         if (pinchStartDist != null && lastPinchFont !== pinchStartFont) {
+          lastGestureAtRef.current = performance.now();
           onStepFontSize(lastPinchFont, false);
         }
         pinchStartDist = null;
@@ -1701,6 +1712,7 @@ export function ScrollReader({
         const isFlick = dt < 280 && Math.abs(dx) > 26 && Math.abs(dx) > Math.abs(dy) * 1.15;
         const isSwipe = Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2;
         if (isFlick || isSwipe) {
+          lastGestureAtRef.current = performance.now();
           if (dx < 0) goNextPage();
           else goPrevPage();
         }
@@ -1866,6 +1878,7 @@ export function ScrollReader({
         showSectionHeadings={settings.showSectionHeadings}
         chapterNumeralStyle={settings.chapterNumeralStyle}
         highlightPalette={palette.highlights}
+        disableSingleTapWordSelect={isPhonePortrait}
         onSelectVerseWord={onSelectVerseWord}
         onPeekVerse={handlePeekVerse}
         onOpenReferences={openReferencesFor}
@@ -1931,11 +1944,82 @@ export function ScrollReader({
     setScrubChapterIndex(null);
   };
 
+  useEffect(() => {
+    return () => {
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleWorkspaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isPhonePortrait) return;
+    if (performance.now() - lastGestureAtRef.current < 350) return;
+
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (
+      target.closest(
+        '.top-bar, .reader-bottom-dock, .fullscreen-menu-reveal, .floating-card, .verse-peek, .reference-sheet, .verse-marker, .right-gutter-stack, .inline-margin-note, dialog, button, a, input, textarea',
+      )
+    ) {
+      return;
+    }
+
+    const now = performance.now();
+    const prev = lastTapRef.current;
+    const withinWindow =
+      prev != null &&
+      now - prev.time <= 280 &&
+      Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 36;
+    const nextCount = withinWindow ? Math.min(3, prev.count + 1) : 1;
+
+    if (singleTapTimerRef.current !== null) {
+      window.clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = null;
+    }
+
+    if (nextCount === 1) {
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+        lastTapRef.current = null;
+        return;
+      }
+      lastTapRef.current = { time: now, x: e.clientX, y: e.clientY, count: 1 };
+      singleTapTimerRef.current = window.setTimeout(() => {
+        singleTapTimerRef.current = null;
+        lastTapRef.current = null;
+        onRevealChrome?.();
+      }, 280);
+      return;
+    }
+
+    window.getSelection()?.removeAllRanges();
+    const blockEl = target.closest<HTMLElement>('.scripture-block');
+    const resolved = blockEl ? resolveSegmentTap(blockEl, target, e.clientX, e.clientY) : null;
+
+    if (nextCount === 2) {
+      lastTapRef.current = { time: now, x: e.clientX, y: e.clientY, count: 2 };
+      if (resolved) {
+        onSelectVerseWord(resolved.bookId, resolved.chapter, resolved.verse, resolved.wordIdx);
+      }
+      return;
+    }
+
+    // Triple tap: select entire verse
+    lastTapRef.current = null;
+    if (resolved) {
+      onSelectVerse(resolved.bookId, resolved.chapter, resolved.verse);
+    }
+  };
+
   const widthPct =
     isPhonePortrait || isPhoneLandscape
       ? 100
       : Math.max(40, Math.min(100, settings.windowWidthPercent ?? 70));
-  const padX = Math.round(settings.marginScale * 48);
+  const pagPadX = Math.round(settings.marginScale * (isPhonePortrait ? 10 : 48));
+  const scrollPadX = Math.round(settings.marginScale * (isPhonePortrait ? 26 : 48));
+  const padY = Math.round(settings.marginScale * (isPhonePortrait ? 12 : 18));
   const isSelBookmarked = activeSelection
     ? archive.bookmarks.some(
         (b) =>
@@ -1964,7 +2048,7 @@ export function ScrollReader({
     : false;
 
   return (
-    <div className="reader-workspace">
+    <div className="reader-workspace" onClick={handleWorkspaceClick}>
       {isPaginated ? (
         <div ref={pagStageRef} className="paginated-stage">
           <button
@@ -1984,8 +2068,10 @@ export function ScrollReader({
             className="paginated-sheet"
             style={{
               maxWidth: isTwoCol ? `min(100%, ${widthPct}vw)` : `min(100%, ${Math.max(55, widthPct)}vw)`,
-              paddingLeft: `${padX}px`,
-              paddingRight: `${padX}px`,
+              paddingTop: `max(${6 + padY}px, env(safe-area-inset-top))`,
+              paddingBottom: `max(${6 + padY}px, env(safe-area-inset-bottom))`,
+              paddingLeft: `${pagPadX}px`,
+              paddingRight: `${pagPadX}px`,
             }}
           >
             <div ref={pagViewportRef} className="paginated-viewport">
@@ -2038,8 +2124,10 @@ export function ScrollReader({
             className="scroll-reader__column"
             style={{
               maxWidth: `min(100%, ${widthPct}vw)`,
-              paddingLeft: `${padX}px`,
-              paddingRight: `${padX}px`,
+              paddingTop: `${8 + padY}px`,
+              paddingBottom: `${18 + padY}px`,
+              paddingLeft: `${scrollPadX}px`,
+              paddingRight: `${scrollPadX}px`,
               fontSize: `${settings.fontSizeSp}px`,
               lineHeight: settings.lineHeightMultiplier,
             }}

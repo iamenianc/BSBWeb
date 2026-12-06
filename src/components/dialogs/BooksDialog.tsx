@@ -1,6 +1,6 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { bibleRepo, matchBooks } from '../../data/bibleRepository';
-import type { BookContent, BookEntity, CanonOrder, TestamentFilter } from '../../data/models';
+import type { BookContent, BookEntity, TestamentFilter } from '../../data/models';
 import { ModalDialog, useMediaMatches } from './ModalDialog';
 
 /* ---------------- Books & Chapters Dialog (Clean Editorial Index — No 3D Books) ---------------- */
@@ -11,22 +11,13 @@ interface BooksDialogProps {
   currentBookId: number;
   currentChapter: number;
   initialBookId?: number | null;
-  canonOrder: CanonOrder;
   filterTestament: TestamentFilter;
   visitedChaptersByBook: Record<number, number[]>;
   onChangeFilterTestament: (filter: TestamentFilter) => void;
-  onChangeCanonOrder: (order: CanonOrder) => void;
   onSelectPassage: (bookId: number, chapter: number, verse?: number) => void;
   onQuickJump: (query: string) => void;
   onClose: () => void;
 }
-
-const TANAKH_SECTION_LABELS: Record<string, string> = {
-  Torah: 'TORAH (LAW)',
-  Prophets: "NEVI'IM (PROPHETS)",
-  Writings: 'KETUVIM (WRITINGS)',
-  NT: 'NEW TESTAMENT',
-};
 
 export function BooksDialog({
   open,
@@ -34,11 +25,9 @@ export function BooksDialog({
   currentBookId,
   currentChapter,
   initialBookId = null,
-  canonOrder,
   filterTestament,
   visitedChaptersByBook,
   onChangeFilterTestament,
-  onChangeCanonOrder,
   onSelectPassage,
   onQuickJump,
   onClose,
@@ -46,8 +35,6 @@ export function BooksDialog({
   const [jumpQuery, setJumpQuery] = useState('');
   const [parsedJump, setParsedJump] = useState<{ book: BookEntity; chapter: number; verse: number } | null>(null);
   const [selectedBookId, setSelectedBookId] = useState<number | null>(initialBookId);
-  const [tanakhFilter, setTanakhFilter] = useState<string>('ALL');
-  const [twoColBooks, setTwoColBooks] = useState(false);
   const [paneTab, setPaneTab] = useState<'CHAPTERS' | 'SECTIONS'>('CHAPTERS');
   const [pickVerseMode, setPickVerseMode] = useState(false);
   const [verseGridChapter, setVerseGridChapter] = useState<number | null>(null);
@@ -112,11 +99,7 @@ export function BooksDialog({
 
   const { filteredBooks, usedAllBooksFallback } = useMemo(() => {
     let base = books;
-    if (canonOrder === 'TANAKH' && tanakhFilter !== 'ALL') {
-      base = base.filter((b) =>
-        tanakhFilter === 'NT' ? b.testament === 'NT' : b.tanakhSection === tanakhFilter,
-      );
-    } else if (canonOrder === 'PROTESTANT' && filterTestament !== 'ALL') {
+    if (filterTestament !== 'ALL') {
       base = base.filter((b) => b.testament === filterTestament);
     }
     const q = jumpQuery.trim();
@@ -134,7 +117,7 @@ export function BooksDialog({
       }
     }
     return { filteredBooks: base, usedAllBooksFallback: false };
-  }, [books, canonOrder, tanakhFilter, filterTestament, jumpQuery]);
+  }, [books, filterTestament, jumpQuery]);
 
   const activeBook =
     selectedBookId != null ? (books.find((b) => b.id === selectedBookId) ?? null) : null;
@@ -147,20 +130,13 @@ export function BooksDialog({
   const groupedBooks = useMemo(() => {
     const groups: Array<{ label: string; items: BookEntity[] }> = [];
     for (const b of filteredBooks) {
-      const label =
-        canonOrder === 'TANAKH'
-          ? b.testament === 'NT'
-            ? 'NEW TESTAMENT'
-            : TANAKH_SECTION_LABELS[b.tanakhSection] ?? b.tanakhSection.toUpperCase()
-          : b.testament === 'OT'
-            ? 'OLD TESTAMENT'
-            : 'NEW TESTAMENT';
+      const label = b.testament === 'OT' ? 'OLD TESTAMENT' : 'NEW TESTAMENT';
       const last = groups[groups.length - 1];
       if (last && last.label === label) last.items.push(b);
       else groups.push({ label, items: [b] });
     }
     return groups;
-  }, [filteredBooks, canonOrder]);
+  }, [filteredBooks]);
 
   const verseGridMaxVerse = useMemo(() => {
     if (!verseGridChapter || !selectedBookContent || selectedBookContent.book.id !== activeBook?.id) return 0;
@@ -214,7 +190,7 @@ export function BooksDialog({
                 aria-label="Search book or quick jump to reference"
                 data-autofocus={isFinePointer ? 'true' : undefined}
                 autoFocus={isFinePointer}
-                placeholder="Search book or jump (e.g. Genesis, 1co 13 4, jn 3:16)…"
+                placeholder="Book or reference…"
                 value={jumpQuery}
                 onChange={(e) => setJumpQuery(e.target.value)}
               />
@@ -224,69 +200,19 @@ export function BooksDialog({
             </form>
 
             <div className="picker-bar__filters">
-              {canonOrder === 'TANAKH' ? (
-                <div className="segmented-group" role="group" aria-label="Tanakh section filter">
-                  {(
-                    [
-                      ['ALL', 'All'],
-                      ['Torah', 'Torah'],
-                      ['Prophets', 'Prophets'],
-                      ['Writings', 'Writings'],
-                      ['NT', 'NT'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-pressed={tanakhFilter === key}
-                      className={`editorial-btn editorial-btn--compact ${tanakhFilter === key ? 'is-active' : ''}`}
-                      onClick={() => setTanakhFilter(key)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="segmented-group" role="group" aria-label="Testament filter">
-                  {(['ALL', 'OT', 'NT'] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      aria-pressed={filterTestament === t}
-                      className={`editorial-btn editorial-btn--compact ${filterTestament === t ? 'is-active' : ''}`}
-                      onClick={() => onChangeFilterTestament(t)}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <button
-                type="button"
-                aria-pressed={twoColBooks}
-                className={`editorial-btn editorial-btn--compact ${twoColBooks ? 'is-active' : ''}`}
-                onClick={() => setTwoColBooks((v) => !v)}
-                title="Toggle List or 2-Column Book Grid"
-              >
-                {twoColBooks ? '2-Col' : 'List'}
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={canonOrder === 'TANAKH'}
-                className="editorial-btn editorial-btn--compact"
-                title={
-                  canonOrder === 'PROTESTANT'
-                    ? 'Using Protestant 66-book order — click for Tanakh order'
-                    : 'Using Jewish Tanakh order — click for Protestant order'
-                }
-                onClick={() =>
-                  onChangeCanonOrder(canonOrder === 'PROTESTANT' ? 'TANAKH' : 'PROTESTANT')
-                }
-              >
-                {canonOrder === 'PROTESTANT' ? 'Protestant' : 'Tanakh'}
-              </button>
+              <div className="segmented-group" role="group" aria-label="Testament filter">
+                {(['ALL', 'OT', 'NT'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={filterTestament === t}
+                    className={`editorial-btn editorial-btn--compact ${filterTestament === t ? 'is-active' : ''}`}
+                    onClick={() => onChangeFilterTestament(t)}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -312,7 +238,7 @@ export function BooksDialog({
             <div className="search-meta">Showing matches across all books</div>
           )}
 
-          <div className={`picker-books-list picker-books-list--full ${twoColBooks ? 'is-two-col' : ''}`}>
+          <div className="picker-books-list picker-books-list--full is-two-col">
             {groupedBooks.length === 0 ? (
               <p className="empty-state" style={{ padding: '18px 14px' }}>
                 No books match “{jumpQuery.trim()}”.
@@ -321,7 +247,7 @@ export function BooksDialog({
               groupedBooks.map((group) => (
                 <div key={group.label} className="picker-book-group">
                   <div className="picker-group-label">{group.label}</div>
-                  <div className={twoColBooks ? 'picker-book-grid' : undefined}>
+                  <div className="picker-book-grid">
                     {group.items.map((book) => {
                       const isCurrentBook = book.id === currentBookId;
                       const visited = visitedChaptersByBook[book.id]?.length ?? 0;
@@ -334,11 +260,7 @@ export function BooksDialog({
                         >
                           <span className="picker-book-row__name">{book.name}</span>
                           <span className="picker-book-row__meta">
-                            {visited > 0
-                              ? `${visited}/${book.chapterCount}`
-                              : twoColBooks
-                                ? `${book.chapterCount}`
-                                : `${book.chapterCount} ch`}
+                            {visited > 0 ? `${visited}/${book.chapterCount}` : `${book.chapterCount}`}
                           </span>
                         </button>
                       );
@@ -451,7 +373,7 @@ export function BooksDialog({
               {loadingBookDetails ? (
                 <p className="empty-state">Loading sections…</p>
               ) : bookSections.length === 0 ? (
-                <p className="empty-state">No editorial section headings in {activeBook.name}.</p>
+                <p className="empty-state">No sections</p>
               ) : (
                 bookSections.map((sec) => (
                   <button

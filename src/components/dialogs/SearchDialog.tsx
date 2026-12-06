@@ -130,12 +130,12 @@ export function SearchDialog({
           autoFocus
           placeholder={
             scope === 'CURRENT_BOOK'
-              ? `Search words or "exact phrases" in ${currentBookShortName}…`
+              ? `Search ${currentBookShortName}…`
               : scope === 'OT'
-                ? 'Search words or "exact phrases" in the Old Testament…'
+                ? 'Search OT…'
                 : scope === 'NT'
-                  ? 'Search words or "exact phrases" in the New Testament…'
-                  : 'Search words or "exact phrases" across all 66 books…'
+                  ? 'Search NT…'
+                  : 'Search…'
           }
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -196,26 +196,16 @@ export function SearchDialog({
         )}
       </div>
 
-      <div className="search-meta search-meta--split">
-        <span>
-          {searching
-            ? 'Searching…'
-            : searchError
-              ? searchError
-              : query.trim().length >= 2
-                ? matchSummary
-                : scope === 'CURRENT_BOOK'
-                  ? `Type at least 2 characters to search ${currentBookShortName} offline.`
-                  : scope === 'OT'
-                    ? 'Type at least 2 characters to search the Old Testament offline.'
-                    : scope === 'NT'
-                      ? 'Type at least 2 characters to search the New Testament offline.'
-                      : 'Type at least 2 characters to search the offline BSB corpus.'}
-        </span>
-        {!searching && !searchError && elapsedMs != null && query.trim().length >= 2 && (
-          <span className="search-meta__timing">{elapsedMs} ms offline</span>
-        )}
-      </div>
+      {(searching || searchError || query.trim().length >= 2) && (
+        <div className="search-meta search-meta--split">
+          <span>
+            {searching ? 'Searching…' : searchError ? searchError : matchSummary}
+          </span>
+          {!searching && !searchError && elapsedMs != null && query.trim().length >= 2 && (
+            <span className="search-meta__timing">{elapsedMs} ms</span>
+          )}
+        </div>
+      )}
 
       <div className="search-results">
         {referenceMatch && (

@@ -8,6 +8,7 @@
   align-items: stretch;
   justify-content: center;
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  overscroll-behavior-x: none;
 }
 
 .paginated-sheet {
@@ -125,7 +126,7 @@
 .paginated-turn-snapshot {
   position: relative;
   color: var(--bsb-ink);
-  font-family: inherit;
+  font-family: var(--bsb-reader-font);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -262,6 +263,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior-x: none;
   overscroll-behavior-y: contain;
   will-change: scroll-position;
   touch-action: pan-y;
@@ -306,6 +308,24 @@
 .book-masthead {
   text-align: center;
   margin: 12px 0 30px;
+}
+
+.paginated-flow .book-masthead,
+.paginated-turn-snapshot .book-masthead {
+  height: 100%;
+  margin: 0;
+  padding: 0 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  break-after: column;
+  break-inside: avoid;
+}
+
+.paginated-flow .book-masthead__title,
+.paginated-turn-snapshot .book-masthead__title {
+  font-size: 1.9em;
 }
 
 .book-masthead__eyebrow {
