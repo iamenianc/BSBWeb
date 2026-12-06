@@ -4,10 +4,10 @@ import {
   IconBooks,
   IconChevronDown,
   IconCodex,
+  IconHistory,
   IconMaximize,
   IconMenu,
   IconMinimize,
-  IconReturn,
   IconScroll,
   IconSearch,
   IconType,
@@ -29,7 +29,6 @@ import {
   type HighlightColorKey,
   type HighlightItem,
   type HighlightStyleKey,
-  type JumpReturnPoint,
   type MarginNoteItem,
   type OmittedVerseEntity,
   verseKey,
@@ -60,6 +59,8 @@ export function App() {
     archive,
     updateSettings,
     recordVisit,
+    pushJumpHistory,
+    clearJumpHistory,
     updateReadingPosition,
     upsertHighlight,
     removeHighlight,
@@ -115,8 +116,8 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [startupRetryNonce, setStartupRetryNonce] = useState(0);
-  const [backStack, setBackStack] = useState<JumpReturnPoint[]>([]);
-  const [backMenuOpen, setBackMenuOpen] = useState(false);
+  const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
+  const historyWrapRef = useRef<HTMLDivElement | null>(null);
   const [omittedNotice, setOmittedNotice] = useState<{
     key: string;
     bookId: number;
@@ -136,6 +137,7 @@ export function App() {
 
   // Native dialogs
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerInitialBookId, setPickerInitialBookId] = useState<number | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -301,26 +303,30 @@ export function App() {
       bookId: number,
       chapter: number,
       verse?: number,
-      pushReturn = true,
+      recordHistory = true,
       edge: 'start' | 'end' = 'start',
       animDir: 1 | -1 | 0 = 0,
     ) => {
       const reqId = ++navReqIdRef.current;
       const bookChanged = bookContent != null && bookContent.book.id !== bookId;
-      if (pushReturn && bookContent && (bookChanged || currentChapter !== chapter)) {
-        const pt: JumpReturnPoint = {
+      const departVerse = activeSelection?.startVerse ?? (targetVerse && targetVerse > 1 ? targetVerse : 1);
+      if (
+        recordHistory &&
+        bookContent &&
+        (bookChanged || currentChapter !== chapter || (verse != null && verse !== departVerse))
+      ) {
+        pushJumpHistory({
           bookId: bookContent.book.id,
           bookShortName: bookContent.book.shortName,
           chapterNumber: currentChapter,
-          verseNumber: activeSelection?.startVerse ?? 1,
-          label: `${bookContent.book.shortName} ${currentChapter}:${activeSelection?.startVerse ?? 1}`,
-        };
-        setBackStack((prev) => [...prev, pt].slice(-12));
+          verseNumber: departVerse,
+          label: `${bookContent.book.shortName} ${currentChapter}:${departVerse}`,
+        });
       }
 
       setActiveSelection(null);
       setPickerOpen(false);
-      setBackMenuOpen(false);
+      setHistoryMenuOpen(false);
       setChromeRevealed(false);
 
       let loaded: BookContent;
@@ -401,7 +407,7 @@ export function App() {
         scrollRatio: 0,
       });
     },
-    [bookContent, books, currentChapter, activeSelection, recordVisit, updateReadingPosition],
+    [bookContent, books, currentChapter, targetVerse, activeSelection, pushJumpHistory, recordVisit, updateReadingPosition],
   );
 
   // Respond to manual URL hash navigation (#PSA/23, #ACT/8/37, #2PE/1)
@@ -513,6 +519,7 @@ export function App() {
         setBookContent(targetBook);
       }
       setCurrentChapter(ch);
+      setTargetVerse(null);
       const bName = targetBook?.book.name ?? curBook?.book.name ?? '';
       if (bName) {
         recordVisit(bId, bName, ch, 1, true);
@@ -591,7 +598,7 @@ export function App() {
 
       if (k === 'Escape') {
         if (activeSelection) setActiveSelection(null);
-        else if (backMenuOpen) setBackMenuOpen(false);
+        else if (historyMenuOpen) setHistoryMenuOpen(false);
         else if (cleanFullscreen && chromeRevealed) setChromeRevealed(false);
         else if (cleanFullscreen && !isPhoneLandscape) {
           autoFullscreenRef.current = false;
@@ -602,6 +609,7 @@ export function App() {
         setSearchOpen(true);
       } else if (lower === 'b' || lower === 'g') {
         e.preventDefault();
+        setPickerInitialBookId(null);
         setPickerOpen(true);
       } else if (lower === 'm') {
         e.preventDefault();
@@ -674,7 +682,7 @@ export function App() {
     archiveOpen,
     settingsOpen,
     activeSelection,
-    backMenuOpen,
+    historyMenuOpen,
     cleanFullscreen,
     chromeRevealed,
     isPhoneLandscape,
@@ -862,8 +870,19 @@ export function App() {
   const handleNextChapter = useCallback(() => stepChapter(1), [stepChapter]);
   const handlePrevBook = useCallback(() => stepBook(-1, 'end'), [stepBook]);
   const handleNextBook = useCallback(() => stepBook(1, 'start'), [stepBook]);
+  useEffect(() => {
+    if (!historyMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (historyWrapRef.current && !historyWrapRef.current.contains(e.target as Node)) {
+        setHistoryMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [historyMenuOpen]);
+
   const handleScrubToPassage = useCallback(
-    (bId: number, ch: number) => navigateTo(bId, ch, undefined, false, 'start'),
+    (bId: number, ch: number) => navigateTo(bId, ch, undefined, true, 'start'),
     [navigateTo],
   );
   const handleJumpTo = useCallback(
@@ -914,7 +933,10 @@ export function App() {
           <button
             type="button"
             className="passage-trigger"
-            onClick={() => setPickerOpen(true)}
+            onClick={() => {
+              setPickerInitialBookId(null);
+              setPickerOpen(true);
+            }}
             title="Books & Chapters (B)"
           >
             <IconBooks size={16} />
@@ -923,62 +945,68 @@ export function App() {
           </button>
 
           {(() => {
-            const latestReturn = backStack[backStack.length - 1];
-            if (!latestReturn) return null;
+            const jumpHistory = archive.jumpHistory;
+            const triggerEntry =
+              jumpHistory.find(
+                (h) => !(h.bookId === bookContent?.book.id && h.chapterNumber === currentChapter),
+              ) ?? jumpHistory[0];
+            if (!triggerEntry) return null;
             return (
-            <div className="backstack-wrap">
-              <button
-                type="button"
-                className="editorial-btn editorial-btn--compact backstack-trigger"
-                title={`Jump history (${backStack.length})`}
-                aria-expanded={backMenuOpen}
-                onClick={() => setBackMenuOpen((v) => !v)}
-              >
-                <IconReturn size={14} />
-                <span>{latestReturn.label}</span>
-                {backStack.length > 1 && (
-                  <span className="backstack-count">{backStack.length}</span>
-                )}
-                <IconChevronDown size={12} />
-              </button>
+              <div className="history-wrap" ref={historyWrapRef}>
+                <button
+                  type="button"
+                  className="editorial-btn editorial-btn--compact history-trigger"
+                  title={`History (${jumpHistory.length})`}
+                  aria-label={`History (${jumpHistory.length})`}
+                  aria-expanded={historyMenuOpen}
+                  onClick={() => setHistoryMenuOpen((v) => !v)}
+                >
+                  <IconHistory size={14} />
+                  <span>{triggerEntry.label}</span>
+                  {jumpHistory.length > 1 && (
+                    <span className="history-count">{jumpHistory.length}</span>
+                  )}
+                  <IconChevronDown size={12} />
+                </button>
 
-              {backMenuOpen && (
-                <div className="backstack-menu" role="menu" aria-label="Return locations">
-                  <div className="backstack-menu__head">
-                    <span>Return Stack</span>
-                    <button
-                      type="button"
-                      className="text-action"
-                      onClick={() => {
-                        setBackStack([]);
-                        setBackMenuOpen(false);
-                      }}
-                    >
-                      Clear
-                    </button>
-                  </div>
-                  {backStack
-                    .map((pt, origIdx) => ({ pt, origIdx }))
-                    .reverse()
-                    .map(({ pt, origIdx }) => (
+                {historyMenuOpen && (
+                  <div className="history-menu" role="menu" aria-label="Reading history">
+                    <div className="history-menu__head">
+                      <span>History</span>
                       <button
-                        key={`${pt.bookId}:${pt.chapterNumber}:${pt.verseNumber}:${origIdx}`}
                         type="button"
-                        role="menuitem"
-                        className="backstack-menu__item"
+                        className="text-action"
                         onClick={() => {
-                          setBackStack((prev) => prev.slice(0, origIdx));
-                          setBackMenuOpen(false);
-                          navigateTo(pt.bookId, pt.chapterNumber, pt.verseNumber, false);
+                          clearJumpHistory();
+                          setHistoryMenuOpen(false);
                         }}
                       >
-                        <IconReturn size={13} />
-                        <span>{pt.label}</span>
+                        Clear
                       </button>
-                    ))}
-                </div>
-              )}
-            </div>
+                    </div>
+                    {jumpHistory.map((pt, idx) => {
+                      const isCurrent =
+                        bookContent?.book.id === pt.bookId && currentChapter === pt.chapterNumber;
+                      return (
+                        <button
+                          key={`${pt.bookId}:${pt.chapterNumber}:${pt.verseNumber}:${idx}`}
+                          type="button"
+                          role="menuitem"
+                          className={`history-menu__item ${isCurrent ? 'is-current' : ''}`}
+                          onClick={() => {
+                            setHistoryMenuOpen(false);
+                            void navigateTo(pt.bookId, pt.chapterNumber, pt.verseNumber, true);
+                          }}
+                        >
+                          <IconHistory size={13} />
+                          <span>{pt.label}</span>
+                          {isCurrent && <span className="history-menu__badge">Current</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
           })()}
         </div>
@@ -1164,6 +1192,7 @@ export function App() {
         books={books}
         currentBookId={bookContent?.book.id ?? 1}
         currentChapter={currentChapter}
+        initialBookId={pickerInitialBookId}
         canonOrder={settings.canonOrder}
         filterTestament={settings.pickerTestamentFilter}
         visitedChaptersByBook={archive.visitedChaptersByBook}
@@ -1184,7 +1213,10 @@ export function App() {
             setToast(`Could not parse reference “${q}”`);
           }
         }}
-        onClose={() => setPickerOpen(false)}
+        onClose={() => {
+          setPickerOpen(false);
+          setPickerInitialBookId(null);
+        }}
       />
 
       <SearchDialog
@@ -1194,6 +1226,11 @@ export function App() {
         scope={settings.searchScope}
         onChangeScope={(scope) => updateSettings((s) => ({ ...s, searchScope: scope }))}
         onOpenResult={(bId, ch, v) => navigateTo(bId, ch, v, true)}
+        onOpenBookDetails={(bId) => {
+          setSearchOpen(false);
+          setPickerInitialBookId(bId);
+          setPickerOpen(true);
+        }}
         onClose={() => setSearchOpen(false)}
       />
 

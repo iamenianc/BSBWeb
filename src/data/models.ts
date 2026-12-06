@@ -183,7 +183,7 @@ export interface CrossRefPreview {
   previewText: string;
 }
 
-export interface JumpReturnPoint {
+export interface NavigationHistoryItem {
   bookId: number;
   bookShortName: string;
   chapterNumber: number;
@@ -310,6 +310,7 @@ export interface WebUserArchive {
   notes: MarginNoteItem[];
   bookmarks: BookmarkItem[];
   history: ReadingHistoryItem[];
+  jumpHistory: NavigationHistoryItem[];
   visitedChaptersByBook: Record<number, number[]>;
 }
 
@@ -371,6 +372,7 @@ export const DEFAULT_ARCHIVE: WebUserArchive = {
   notes: [],
   bookmarks: [],
   history: [],
+  jumpHistory: [],
   visitedChaptersByBook: {},
 };
 

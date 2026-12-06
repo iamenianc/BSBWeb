@@ -12,6 +12,7 @@ import {
   type HighlightStyleKey,
   type LastReadPosition,
   type MarginNoteItem,
+  type NavigationHistoryItem,
   type ReaderSettings,
   type ReadingHistoryItem,
   type ReadingTheme,
@@ -199,6 +200,35 @@ function sanitizeHistory(raw: unknown): ReadingHistoryItem[] {
   return out;
 }
 
+function sanitizeJumpHistory(raw: unknown): NavigationHistoryItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: NavigationHistoryItem[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const bookId = asPositiveInt(item.bookId, 0);
+    const chapterNumber = asPositiveInt(item.chapterNumber, 0);
+    const verseNumber = asPositiveInt(item.verseNumber, 1);
+    if (
+      !bookId ||
+      !chapterNumber ||
+      typeof item.bookShortName !== 'string' ||
+      typeof item.label !== 'string' ||
+      !item.label.trim()
+    ) {
+      continue;
+    }
+    out.push({
+      bookId,
+      bookShortName: item.bookShortName,
+      chapterNumber,
+      verseNumber,
+      label: item.label.trim(),
+    });
+    if (out.length >= 25) break;
+  }
+  return out;
+}
+
 function sanitizeVisitedMap(raw: unknown): Record<number, number[]> {
   if (!isRecord(raw)) return {};
   const out: Record<number, number[]> = {};
@@ -338,6 +368,7 @@ export function normalizeArchive(raw: unknown): WebUserArchive {
     notes: sanitizeNotes(raw.notes),
     bookmarks: sanitizeBookmarks(raw.bookmarks),
     history: sanitizeHistory(raw.history),
+    jumpHistory: sanitizeJumpHistory(raw.jumpHistory),
     visitedChaptersByBook: sanitizeVisitedMap(raw.visitedChaptersByBook),
   };
 }
@@ -523,6 +554,30 @@ export function useUserArchive() {
     },
     [commitArchive],
   );
+
+  const pushJumpHistory = useCallback(
+    (item: NavigationHistoryItem) => {
+      commitArchive((cur) => {
+        const filtered = cur.jumpHistory.filter(
+          (h) =>
+            !(
+              h.bookId === item.bookId &&
+              h.chapterNumber === item.chapterNumber &&
+              h.verseNumber === item.verseNumber
+            ),
+        );
+        return {
+          ...cur,
+          jumpHistory: [item, ...filtered].slice(0, 25),
+        };
+      });
+    },
+    [commitArchive],
+  );
+
+  const clearJumpHistory = useCallback(() => {
+    commitArchive((cur) => (cur.jumpHistory.length === 0 ? cur : { ...cur, jumpHistory: [] }));
+  }, [commitArchive]);
 
   const updateReadingPosition = useCallback(
     (patch: Partial<LastReadPosition>) => {
@@ -784,6 +839,8 @@ export function useUserArchive() {
     archive,
     updateSettings,
     recordVisit,
+    pushJumpHistory,
+    clearJumpHistory,
     updateReadingPosition,
     upsertHighlight,
     removeHighlight,

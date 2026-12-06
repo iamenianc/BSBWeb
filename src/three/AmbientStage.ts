@@ -128,7 +128,7 @@ const RIPPLE_FRAGMENT_SHADER = /* glsl */ `
 
     float fade = sin(uProgress * 3.14159265) * (1.0 - uProgress * 0.25);
     vec3 col = mix(uGoldColor, uAccentColor, 0.38);
-    float alpha = (ring1 + ring2) * fade * (uDark > 0.5 ? 0.34 : 0.28);
+    float alpha = (ring1 + ring2) * fade * (uDark > 0.5 ? 0.22 : 0.18);
 
     gl_FragColor = vec4(col, alpha);
     #include <colorspace_fragment>
@@ -493,13 +493,8 @@ export class AmbientStage {
 
   public triggerPageSweep(direction: 1 | -1): void {
     if (this.reducedMotion || !this.animationsEnabled) return;
-    this.breezeVelX = -direction * 0.055;
-    this.sweepDir = direction;
-    this.sweepProgress = 0;
-    this.sweepActive = true;
-    this.sweepMesh.visible = true;
-    this.sweepUniforms.uDir.value = direction;
-    this.updateSweepMesh(0.001);
+    // Stir ambient dust motes gently in the direction of the turned page without flashing over text
+    this.breezeVelX = -direction * 0.048;
     this.scheduleFrame();
   }
 
