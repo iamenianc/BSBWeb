@@ -44,12 +44,15 @@ interface ModalDialogProps {
 
 export function ModalDialog({ open, title, onClose, wide, children }: ModalDialogProps) {
   const ref = useRef<HTMLDialogElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) {
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       el.showModal();
       const autoTarget = el.querySelector<HTMLElement>('[data-autofocus], [autofocus]');
       if (autoTarget) {
@@ -91,16 +94,21 @@ export function ModalDialog({ open, title, onClose, wide, children }: ModalDialo
       tabIndex={-1}
       className={`editorial-dialog ${wide ? 'editorial-dialog--wide' : ''}`}
       aria-labelledby={titleId}
-      {...({ closedby: 'any' } as Record<string, string>)}
+      closedby="any"
       onClose={() => {
         if (ref.current) ref.current.returnValue = '';
         onClose();
+        const prev = previousFocusRef.current;
+        previousFocusRef.current = null;
+        if (prev && prev.isConnected) {
+          requestAnimationFrame(() => prev.focus());
+        }
       }}
     >
       <header className="editorial-dialog__header">
-        <h1 id={titleId} className="editorial-dialog__title">
+        <h2 id={titleId} className="editorial-dialog__title">
           {title}
-        </h1>
+        </h2>
         <form method="dialog">
           <button type="submit" className="icon-btn" aria-label={`Close ${title}`}>
             <IconClose size={18} />
@@ -177,9 +185,14 @@ export function BooksDialog({
       return;
     }
     let cancelled = false;
-    bibleRepo.parseReference(trimmed).then((res) => {
-      if (!cancelled) setParsedJump(res);
-    });
+    bibleRepo
+      .parseReference(trimmed)
+      .then((res) => {
+        if (!cancelled) setParsedJump(res);
+      })
+      .catch(() => {
+        if (!cancelled) setParsedJump(null);
+      });
     return () => {
       cancelled = true;
     };
@@ -188,9 +201,14 @@ export function BooksDialog({
   useEffect(() => {
     if (!open || !selectedBookId) return;
     let cancelled = false;
-    bibleRepo.getBookContent(selectedBookId).then((bc) => {
-      if (!cancelled) setSelectedBookContent(bc);
-    });
+    bibleRepo
+      .getBookContent(selectedBookId)
+      .then((bc) => {
+        if (!cancelled) setSelectedBookContent(bc);
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedBookContent(null);
+      });
     return () => {
       cancelled = true;
     };
@@ -435,9 +453,24 @@ export function BooksDialog({
             </div>
 
             {verseGridChapter == null && (
-              <div className="picker-pane-tabs">
+              <div
+                className="picker-pane-tabs"
+                role="tablist"
+                aria-label="Passage view"
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                  e.preventDefault();
+                  const next = paneTab === 'CHAPTERS' ? 'SECTIONS' : 'CHAPTERS';
+                  setPaneTab(next);
+                  const tabs = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                  tabs[next === 'CHAPTERS' ? 0 : 1]?.focus();
+                }}
+              >
                 <button
                   type="button"
+                  role="tab"
+                  tabIndex={paneTab === 'CHAPTERS' ? 0 : -1}
+                  aria-selected={paneTab === 'CHAPTERS'}
                   className={`picker-pane-tab ${paneTab === 'CHAPTERS' ? 'is-active' : ''}`}
                   onClick={() => setPaneTab('CHAPTERS')}
                 >
@@ -445,6 +478,9 @@ export function BooksDialog({
                 </button>
                 <button
                   type="button"
+                  role="tab"
+                  tabIndex={paneTab === 'SECTIONS' ? 0 : -1}
+                  aria-selected={paneTab === 'SECTIONS'}
                   className={`picker-pane-tab ${paneTab === 'SECTIONS' ? 'is-active' : ''}`}
                   onClick={() => setPaneTab('SECTIONS')}
                 >
@@ -572,6 +608,7 @@ export function SearchDialog({
   const [genreFilter, setGenreFilter] = useState<string | null>(null);
   const [genresOpen, setGenresOpen] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -580,10 +617,12 @@ export function SearchDialog({
       setResults([]);
       setElapsedMs(null);
       setMatchedTerms([]);
+      setSearchError(null);
       return;
     }
     let cancelled = false;
     setSearching(true);
+    setSearchError(null);
     const timer = window.setTimeout(async () => {
       try {
         const res = await bibleRepo.searchDetailed(
@@ -597,6 +636,13 @@ export function SearchDialog({
           setResults(res.items);
           setElapsedMs(res.elapsedMs);
           setMatchedTerms(res.terms);
+        }
+      } catch {
+        if (!cancelled) {
+          setResults([]);
+          setElapsedMs(null);
+          setMatchedTerms([]);
+          setSearchError('Could not load search index.');
         }
       } finally {
         if (!cancelled) setSearching(false);
@@ -689,17 +735,19 @@ export function SearchDialog({
         <span>
           {searching
             ? 'Searching…'
-            : query.trim().length >= 2
-              ? `${results.length}${results.length === 150 ? '+' : ''} matches`
-              : scope === 'CURRENT_BOOK'
-                ? `Type at least 2 characters to search ${currentBookShortName} offline.`
-                : scope === 'OT'
-                  ? 'Type at least 2 characters to search the Old Testament offline.'
-                  : scope === 'NT'
-                    ? 'Type at least 2 characters to search the New Testament offline.'
-                    : 'Type at least 2 characters to search the offline BSB corpus.'}
+            : searchError
+              ? searchError
+              : query.trim().length >= 2
+                ? `${results.length}${results.length === 150 ? '+' : ''} matches`
+                : scope === 'CURRENT_BOOK'
+                  ? `Type at least 2 characters to search ${currentBookShortName} offline.`
+                  : scope === 'OT'
+                    ? 'Type at least 2 characters to search the Old Testament offline.'
+                    : scope === 'NT'
+                      ? 'Type at least 2 characters to search the New Testament offline.'
+                      : 'Type at least 2 characters to search the offline BSB corpus.'}
         </span>
-        {!searching && elapsedMs != null && query.trim().length >= 2 && (
+        {!searching && !searchError && elapsedMs != null && query.trim().length >= 2 && (
           <span className="search-meta__timing">{elapsedMs} ms offline</span>
         )}
       </div>
@@ -766,6 +814,7 @@ export function ArchiveDialog({
           const idx = order.indexOf(tab);
           const next =
             order[(idx + (e.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length];
+          if (!next) return;
           e.preventDefault();
           onChangeTab(next);
           const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
@@ -1386,7 +1435,10 @@ export function DisplaySettingsDialog({
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
-                    file.text().then((txt) => onImportJson(txt));
+                    file
+                      .text()
+                      .then((txt) => onImportJson(txt))
+                      .catch(() => onImportJson(''));
                     e.target.value = '';
                   }}
                 />

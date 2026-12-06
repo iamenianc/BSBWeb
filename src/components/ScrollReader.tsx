@@ -1,11 +1,9 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { bibleRepo } from '../data/bibleRepository';
 import {
   type ActiveTextSelection,
-  type BlockEntity,
   type BookContent,
   type BookEntity,
-  type ChapterNumeralStyle,
   type CopyFormat,
   type CrossRefPreview,
   type FootnoteEntity,
@@ -13,16 +11,14 @@ import {
   type HighlightItem,
   type HighlightStyleKey,
   type OmittedVerseEntity,
-  POETRY_STYLES,
   type ReaderSettings,
   type WebUserArchive,
-  highlightWordRangeForVerse,
   verseIdOf,
   verseKey,
 } from '../data/models';
-import { resolveSegmentCharRange, tokenizeWords } from '../data/wordAnchor';
-import type { BsbPalette, HighlightPigment } from '../theme/palettes';
+import type { BsbPalette } from '../theme/palettes';
 import { isMobilePortraitViewport, useViewportFlags } from '../utils/viewport';
+import { ChapterSection } from './ChapterBlocks';
 import {
   IconArchive,
   IconChevronDown,
@@ -31,7 +27,6 @@ import {
   IconClose,
   IconCopy,
   IconNote,
-  IconPen,
   IconTrash,
 } from './Icons';
 
@@ -128,10 +123,10 @@ interface VersePeekState {
 type ScrubberScope = 'ALL' | 'OT' | 'NT' | 'BOOK';
 
 const COLUMN_GAP = 56;
-const POETRY_HEADING_CODES = new Set(['JOB', 'PSA', 'PRO', 'ECC', 'SNG']);
-const PROSE_NUMERAL_EXCLUDED_STYLES = new Set(['d', 'ms', 'mr', 'qa', 'sp']);
 const HISTORICAL_PREFIX_CODES = new Set(['1SA', '2SA', '1KI', '2KI', '1CH', '2CH']);
 const EYEBROW_IS_TITLE_CODES = new Set(['ACT', 'REV']);
+
+const EMPTY_HIGHLIGHTS: HighlightItem[] = [];
 
 function resolveBookTitleHeader(book: BookEntity): { eyebrow: string | null; mainTitle: string } {
   const code = book.code.toUpperCase();
@@ -148,774 +143,6 @@ function resolveBookTitleHeader(book: BookEntity): { eyebrow: string | null; mai
   }
   return { eyebrow: null, mainTitle: mt1 };
 }
-
-function resolveChapterLayoutInfo(bc: BookContent, chapterNumber: number, blocks: BlockEntity[]) {
-  const code = bc.book.code.toUpperCase();
-  const isPoetryBook = POETRY_HEADING_CODES.has(code);
-  const singleChapter = bc.book.chapterCount <= 1;
-  const firstScriptureBlock = blocks.find(
-    (b) => !b.isParallelRef && !b.isHeading && b.style !== 'b' && (bc.segmentsByBlock.get(b.id)?.length ?? 0) > 0,
-  );
-  const continuesFromPrev = Boolean(firstScriptureBlock?.continuesFromPrevChapter);
-  const allowDropCap = Boolean(
-    firstScriptureBlock &&
-      !isPoetryBook &&
-      !singleChapter &&
-      !continuesFromPrev &&
-      !POETRY_STYLES.has(firstScriptureBlock.style) &&
-      !PROSE_NUMERAL_EXCLUDED_STYLES.has(firstScriptureBlock.style),
-  );
-  const showMarginNumeral = Boolean(!isPoetryBook && !singleChapter && !continuesFromPrev);
-  const showPoetryHeading = isPoetryBook && !continuesFromPrev;
-  const poetryHeadingText =
-    code === 'PSA' ? `PSALM ${chapterNumber}` : `CHAPTER ${chapterNumber}`;
-
-  return {
-    firstScriptureBlockId: firstScriptureBlock?.id ?? null,
-    allowDropCap,
-    showMarginNumeral,
-    showPoetryHeading,
-    poetryHeadingText,
-  };
-}
-
-function formatAcrosticText(raw: string): string {
-  const trimmed = raw.trim();
-  const spaceIdx = trimmed.indexOf(' ');
-  if (spaceIdx > 0 && spaceIdx < 4) {
-    const glyph = trimmed.slice(0, spaceIdx);
-    const label = trimmed.slice(spaceIdx + 1).trim();
-    if (label) return `${glyph} · ${label.toUpperCase()}`;
-  }
-  return trimmed.toUpperCase();
-}
-
-const SCRIPTURE_REF_REGEX = /\b(?:[1-3]\s+)?[A-Za-z][A-Za-z.]+\s+\d+:\d+(?:-\d+)?\b/g;
-
-interface BookApparatus {
-  gutterNotesByBlock: Map<number, number[]>;
-  endNotesVersesByBlock: Map<number, Array<{ chapter: number; verse: number }>>;
-}
-
-const EMPTY_HIGHLIGHTS: HighlightItem[] = [];
-
-function getTextLength(node: Node): number {
-  if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? '').length;
-  let total = 0;
-  for (let i = 0; i < node.childNodes.length; i++) {
-    total += getTextLength(node.childNodes[i]);
-  }
-  return total;
-}
-
-function computeLocalCharOffset(segEl: HTMLElement, targetNode: Node, targetOffset: number): number {
-  let acc = 0;
-  let found = false;
-  const walk = (node: Node): boolean => {
-    if (node === targetNode) {
-      if (node.nodeType === Node.TEXT_NODE) {
-        acc += targetOffset;
-      } else {
-        for (let i = 0; i < Math.min(targetOffset, node.childNodes.length); i++) {
-          acc += getTextLength(node.childNodes[i]);
-        }
-      }
-      found = true;
-      return true;
-    }
-    if (node.nodeType === Node.TEXT_NODE) {
-      acc += (node.textContent ?? '').length;
-      return false;
-    }
-    for (let i = 0; i < node.childNodes.length; i++) {
-      if (walk(node.childNodes[i])) return true;
-    }
-    return false;
-  };
-  walk(segEl);
-  return found ? acc : 0;
-}
-
-function resolveSegmentTap(
-  blockEl: HTMLElement,
-  targetEl: HTMLElement,
-  clientX: number,
-  clientY: number,
-): { bookId: number; chapter: number; verse: number; wordIdx: number } | null {
-  let caretNode: Node | null = null;
-  let caretOffset = 0;
-  const docAny = document as Document & {
-    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-  };
-  if (typeof docAny.caretPositionFromPoint === 'function') {
-    const pos = docAny.caretPositionFromPoint(clientX, clientY);
-    if (pos) {
-      caretNode = pos.offsetNode;
-      caretOffset = pos.offset;
-    }
-  } else if (typeof document.caretRangeFromPoint === 'function') {
-    const range = document.caretRangeFromPoint(clientX, clientY);
-    if (range) {
-      caretNode = range.startContainer;
-      caretOffset = range.startOffset;
-    }
-  }
-
-  let segEl: HTMLElement | null = null;
-  let localChar = 0;
-
-  if (caretNode && blockEl.contains(caretNode)) {
-    const startEl =
-      caretNode.nodeType === Node.ELEMENT_NODE
-        ? (caretNode as HTMLElement)
-        : caretNode.parentElement;
-    const candidate = startEl?.closest<HTMLElement>('.scripture-seg') ?? null;
-    if (candidate && blockEl.contains(candidate)) {
-      segEl = candidate;
-      localChar = computeLocalCharOffset(segEl, caretNode, caretOffset);
-    }
-  }
-
-  if (!segEl) {
-    const directSeg = targetEl.closest<HTMLElement>('.scripture-seg');
-    if (directSeg && blockEl.contains(directSeg)) {
-      segEl = directSeg;
-    }
-  }
-
-  if (!segEl) {
-    const segs = blockEl.querySelectorAll<HTMLElement>('.scripture-seg');
-    let bestSeg: HTMLElement | null = null;
-    let bestRect: DOMRect | null = null;
-    let bestDist = Infinity;
-    for (const s of segs) {
-      const rects = s.getClientRects();
-      for (let i = 0; i < rects.length; i++) {
-        const r = rects[i];
-        const dx = clientX < r.left ? r.left - clientX : clientX > r.right ? clientX - r.right : 0;
-        const dy = clientY < r.top ? r.top - clientY : clientY > r.bottom ? clientY - r.bottom : 0;
-        const dist = dy * 4 + dx;
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestSeg = s;
-          bestRect = r;
-        }
-      }
-    }
-    if (!bestSeg || !bestRect) return null;
-    segEl = bestSeg;
-    const len = (segEl.textContent ?? '').length;
-    if (clientX <= bestRect.left) localChar = 0;
-    else if (clientX >= bestRect.right) localChar = Math.max(0, len - 1);
-    else {
-      const ratio = (clientX - bestRect.left) / Math.max(1, bestRect.width);
-      localChar = Math.round(ratio * Math.max(0, len - 1));
-    }
-  }
-
-  const segText = segEl.textContent ?? '';
-  const tokens = tokenizeWords(segText);
-  if (tokens.length === 0) return null;
-
-  let matched = tokens[0];
-  if (localChar <= tokens[0].startChar) {
-    matched = tokens[0];
-  } else if (localChar >= tokens[tokens.length - 1].endChar) {
-    matched = tokens[tokens.length - 1];
-  } else {
-    for (let i = 0; i < tokens.length; i++) {
-      const tok = tokens[i];
-      if (localChar >= tok.startChar && localChar <= tok.endChar) {
-        matched = tok;
-        break;
-      }
-      const next = tokens[i + 1];
-      if (next && localChar > tok.endChar && localChar < next.startChar) {
-        matched = localChar - tok.endChar <= next.startChar - localChar ? tok : next;
-        break;
-      }
-    }
-  }
-
-  const bookId = Number(segEl.dataset.segBook);
-  const chapter = Number(segEl.dataset.segCh);
-  const verse = Number(segEl.dataset.segV);
-  const wordOffset = Number(segEl.dataset.segWo) || 0;
-  if (!Number.isFinite(bookId) || !Number.isFinite(chapter) || !Number.isFinite(verse)) return null;
-  return { bookId, chapter, verse, wordIdx: wordOffset + matched.wordIndex };
-}
-
-interface ChapterSectionProps {
-  bc: BookContent;
-  chapterNum: number;
-  apparatus?: BookApparatus;
-  chHighlights: HighlightItem[];
-  activeSelection: ActiveTextSelection | null;
-  versePeekVerse: number | null;
-  chapterNotes: Map<number, string> | null;
-  chapterBookmarks: Set<number> | null;
-  chapterCollapsedNotes: Set<number> | null;
-  inlineEditingVerse: number | null;
-  inlineNoteDraft: string;
-  redLetterEnabled: boolean;
-  justifyText: boolean;
-  showVerseNumbers: boolean;
-  showSectionHeadings: boolean;
-  chapterNumeralStyle: ChapterNumeralStyle;
-  highlightPalette: Record<HighlightColorKey, HighlightPigment>;
-  onSelectVerseWord: (bookId: number, chapter: number, verse: number, wordIdx: number) => void;
-  onPeekVerse: (
-    bookId: number,
-    bookName: string,
-    bookShortName: string,
-    chapterNumber: number,
-    verseNumber: number,
-  ) => void;
-  onOpenReferences: (bc: BookContent, ch: number, verses: number[]) => void;
-  onToggleCollapseNote: (key: string) => void;
-  onCollapseNote: (key: string) => void;
-  onStartEditNote: (key: string, body: string) => void;
-  onCancelEditNote: () => void;
-  onChangeInlineNoteDraft: (value: string) => void;
-  onSaveNoteForVerse: (
-    bookId: number,
-    bookName: string,
-    chapter: number,
-    verse: number,
-    body: string,
-  ) => void;
-}
-
-const ChapterSection = memo(function ChapterSection({
-  bc,
-  chapterNum,
-  apparatus,
-  chHighlights,
-  activeSelection,
-  versePeekVerse,
-  chapterNotes,
-  chapterBookmarks,
-  chapterCollapsedNotes,
-  inlineEditingVerse,
-  inlineNoteDraft,
-  redLetterEnabled,
-  justifyText,
-  showVerseNumbers,
-  showSectionHeadings,
-  chapterNumeralStyle,
-  highlightPalette,
-  onSelectVerseWord,
-  onPeekVerse,
-  onOpenReferences,
-  onToggleCollapseNote,
-  onCollapseNote,
-  onStartEditNote,
-  onCancelEditNote,
-  onChangeInlineNoteDraft,
-  onSaveNoteForVerse,
-}: ChapterSectionProps) {
-  const blocksList = bc.blocksForChapter(chapterNum);
-  const chInfo = resolveChapterLayoutInfo(bc, chapterNum, blocksList);
-  const useDropCap = chapterNumeralStyle === 'DROP' && chInfo.allowDropCap;
-
-  const handleBlocksClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement | null;
-    if (!target) return;
-    if (
-      target.closest(
-        '.verse-marker, .right-gutter-stack, .inline-margin-note, button, a, input, textarea',
-      )
-    ) {
-      return;
-    }
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return;
-
-    const blockEl = target.closest<HTMLElement>('.scripture-block');
-    if (!blockEl) return;
-
-    const resolved = resolveSegmentTap(blockEl, target, e.clientX, e.clientY);
-    if (!resolved) return;
-    onSelectVerseWord(resolved.bookId, resolved.chapter, resolved.verse, resolved.wordIdx);
-  };
-
-  const renderBlockContent = (block: BlockEntity, dropCapChapterNum?: number) => {
-    const text = block.text;
-    const len = text.length;
-    const spans = bc.spansByBlock.get(block.id) ?? [];
-    const segs = bc.segmentsByBlock.get(block.id) ?? [];
-
-    const hasInlineSpans = spans.length > 0;
-    const hasHighlights = chHighlights.length > 0;
-    const hasSelection = Boolean(activeSelection);
-
-    let italic: Uint8Array | null = null;
-    let bold: Uint8Array | null = null;
-    let smallCaps: Uint8Array | null = null;
-    let redLetter: Uint8Array | null = null;
-    let washArr: Array<string | undefined> | null = null;
-    let underArr: Array<string | undefined> | null = null;
-    let selArr: Uint8Array | null = null;
-
-    if (hasInlineSpans) {
-      for (const sp of spans) {
-        const s = Math.max(0, Math.min(sp.startChar, len));
-        const e = Math.max(s, Math.min(sp.endChar, len));
-        if (s >= e) continue;
-        if (sp.style === 'wj' && redLetterEnabled) {
-          if (!redLetter) redLetter = new Uint8Array(len);
-          redLetter.fill(1, s, e);
-        } else if (sp.style === 'nd') {
-          if (!smallCaps) smallCaps = new Uint8Array(len);
-          smallCaps.fill(1, s, e);
-        } else if (sp.style === 'add' || sp.style === 'qs' || sp.style === 'it' || sp.style === 'tl') {
-          if (!italic) italic = new Uint8Array(len);
-          italic.fill(1, s, e);
-        } else if (sp.style === 'bd') {
-          if (!bold) bold = new Uint8Array(len);
-          bold.fill(1, s, e);
-        }
-      }
-    }
-
-    if (hasHighlights || hasSelection) {
-      for (const seg of segs) {
-        const segStart = Math.max(0, Math.min(seg.startChar, len));
-        const segEnd = Math.max(segStart, Math.min(seg.endChar, len));
-        const segText = text.slice(segStart, segEnd);
-        const wordOffset = bc.wordOffsetForSegment(seg);
-
-        if (hasHighlights) {
-          for (const hl of chHighlights) {
-            const range = highlightWordRangeForVerse(hl, seg.verseNumber);
-            if (!range) continue;
-            const charRange = resolveSegmentCharRange(segText, wordOffset, range[0], range[1]);
-            if (!charRange) continue;
-            const pigment = highlightPalette[hl.colorKey] ?? highlightPalette.OCHRE;
-            const absStart = Math.max(0, Math.min(seg.startChar + charRange[0], len));
-            const absEnd = Math.max(absStart, Math.min(seg.startChar + charRange[1], len));
-            if (hl.styleKey === 'UNDERLINE') {
-              if (!underArr) underArr = new Array(len);
-              for (let i = absStart; i < absEnd; i++) underArr[i] = pigment.pen;
-            } else if (hl.styleKey === 'WASH') {
-              if (!washArr) washArr = new Array(len);
-              for (let i = absStart; i < absEnd; i++) washArr[i] = pigment.wash;
-            }
-          }
-        }
-
-        if (
-          activeSelection &&
-          seg.verseNumber >= activeSelection.startVerse &&
-          seg.verseNumber <= activeSelection.endVerse
-        ) {
-          const sW = seg.verseNumber === activeSelection.startVerse ? activeSelection.startWordIdx : 0;
-          const eW =
-            seg.verseNumber === activeSelection.endVerse ? activeSelection.endWordIdx : 100_000;
-          const charRange = resolveSegmentCharRange(segText, wordOffset, sW, eW);
-          if (charRange) {
-            const absStart = Math.max(0, Math.min(seg.startChar + charRange[0], len));
-            const absEnd = Math.max(absStart, Math.min(seg.startChar + charRange[1], len));
-            if (!selArr) selArr = new Uint8Array(len);
-            selArr.fill(1, absStart, absEnd);
-          }
-        }
-      }
-    }
-
-    const nodes: React.ReactNode[] = [];
-    if (dropCapChapterNum != null) {
-      nodes.push(
-        <span key={`dropcap-${block.id}`} className="chapter-numeral--drop" aria-hidden="true">
-          {dropCapChapterNum}
-        </span>,
-      );
-    }
-
-    if (segs.length === 0) {
-      nodes.push(<Fragment key={`raw-${block.id}`}>{text}</Fragment>);
-      return nodes;
-    }
-
-    let cursor = 0;
-    for (const seg of segs) {
-      const segStart = Math.max(cursor, Math.min(seg.startChar, len));
-      const segEnd = Math.max(segStart, Math.min(seg.endChar, len));
-      if (segStart > cursor) {
-        nodes.push(<Fragment key={`pre-${seg.id}`}>{text.slice(cursor, segStart)}</Fragment>);
-      }
-
-      const isStartOfVerse = seg.segmentIndex === 0;
-      const hasNote = isStartOfVerse && Boolean(chapterNotes?.has(seg.verseNumber));
-      const isBookmarked = isStartOfVerse && Boolean(chapterBookmarks?.has(seg.verseNumber));
-      const isPeeked = versePeekVerse === seg.verseNumber;
-
-      if (isStartOfVerse && (showVerseNumbers || hasNote || isBookmarked)) {
-        const suppressDropV1 = dropCapChapterNum != null && seg.verseNumber === 1;
-        nodes.push(
-          <span
-            key={`vnum-${seg.id}`}
-            data-verse={seg.verseNumber}
-            data-book-id={bc.book.id}
-            data-chapter={block.chapterNumber}
-            data-pag-chapter={block.chapterNumber}
-            data-pag-verse={seg.verseNumber}
-            className={`verse-marker ${isPeeked ? 'is-verse-peeked' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onPeekVerse(
-                bc.book.id,
-                bc.book.name,
-                bc.book.shortName,
-                block.chapterNumber,
-                seg.verseNumber,
-              );
-            }}
-          >
-            {showVerseNumbers && !suppressDropV1 && (
-              <sup className="verse-num">{seg.verseNumber}</sup>
-            )}
-            {isBookmarked && (
-              <span className="verse-dot verse-dot--bookmark" title="Bookmarked">
-                <span className="visually-hidden">Bookmarked</span>
-              </span>
-            )}
-            {hasNote && (
-              <span className="verse-dot verse-dot--note" title="Has margin note">
-                <span className="visually-hidden">Has margin note</span>
-              </span>
-            )}
-          </span>,
-        );
-      } else if (isStartOfVerse) {
-        nodes.push(
-          <span
-            key={`vanch-${seg.id}`}
-            data-verse={seg.verseNumber}
-            data-book-id={bc.book.id}
-            data-chapter={block.chapterNumber}
-            data-pag-chapter={block.chapterNumber}
-            data-pag-verse={seg.verseNumber}
-          />,
-        );
-      }
-
-      const wordOffset = bc.wordOffsetForSegment(seg);
-      const anyStyle = Boolean(italic || bold || smallCaps || redLetter || washArr || underArr || selArr);
-
-      let segChildren: React.ReactNode;
-      if (!anyStyle) {
-        segChildren = text.slice(segStart, segEnd);
-      } else {
-        const runs: React.ReactNode[] = [];
-        let rStart = segStart;
-        const styleSig = (idx: number) => {
-          const it = italic?.[idx] ? 1 : 0;
-          const bd = bold?.[idx] ? 2 : 0;
-          const sc = smallCaps?.[idx] ? 4 : 0;
-          const rl = redLetter?.[idx] ? 8 : 0;
-          const sl = selArr?.[idx] ? 16 : 0;
-          const w = washArr?.[idx] ?? '';
-          const u = underArr?.[idx] ?? '';
-          return `${it | bd | sc | rl | sl}|${w}|${u}`;
-        };
-
-        let curSig = rStart < segEnd ? styleSig(rStart) : '';
-        for (let i = rStart + 1; i <= segEnd; i++) {
-          const nextSig = i < segEnd ? styleSig(i) : '';
-          if (i === segEnd || nextSig !== curSig) {
-            const chunk = text.slice(rStart, i);
-            const it = Boolean(italic?.[rStart]);
-            const bd = Boolean(bold?.[rStart]);
-            const sc = Boolean(smallCaps?.[rStart]);
-            const rl = Boolean(redLetter?.[rStart]);
-            const sl = Boolean(selArr?.[rStart]);
-            const w = washArr?.[rStart];
-            const u = underArr?.[rStart];
-
-            if (!it && !bd && !sc && !rl && !sl && !w && !u) {
-              runs.push(<Fragment key={`r-${rStart}`}>{chunk}</Fragment>);
-            } else {
-              const cls = [
-                'scripture-word',
-                it ? 'is-italic' : '',
-                bd ? 'is-bold' : '',
-                sc ? 'is-smallcaps' : '',
-                rl ? 'is-redletter' : '',
-                sl ? 'is-selected' : '',
-              ]
-                .filter(Boolean)
-                .join(' ');
-              const inlineStyle: React.CSSProperties | undefined =
-                (w && !sl) || u
-                  ? {
-                      ...(w && !sl ? { backgroundColor: w } : null),
-                      ...(u
-                        ? {
-                            textDecoration: 'underline',
-                            textDecorationColor: u,
-                            textUnderlineOffset: '3px',
-                            textDecorationThickness: '1.5px',
-                          }
-                        : null),
-                    }
-                  : undefined;
-              runs.push(
-                <span key={`r-${rStart}`} className={cls} style={inlineStyle}>
-                  {chunk}
-                </span>,
-              );
-            }
-            rStart = i;
-            curSig = nextSig;
-          }
-        }
-        segChildren = runs;
-      }
-
-      nodes.push(
-        <span
-          key={`seg-${seg.id}`}
-          className={`scripture-seg${isPeeked ? ' is-verse-peeked' : ''}`}
-          data-seg-book={bc.book.id}
-          data-seg-ch={block.chapterNumber}
-          data-seg-v={seg.verseNumber}
-          data-seg-wo={wordOffset}
-        >
-          {segChildren}
-        </span>,
-      );
-
-      cursor = segEnd;
-    }
-
-    if (cursor < len) {
-      nodes.push(<Fragment key={`end-${block.id}`}>{text.slice(cursor)}</Fragment>);
-    }
-
-    return nodes;
-  };
-
-  return (
-    <div
-      className={`scripture-blocks ${justifyText ? 'is-justified' : ''}`}
-      onClick={handleBlocksClick}
-    >
-      {chInfo.showPoetryHeading && (
-        <h3 className="psalm-chapter-heading">{chInfo.poetryHeadingText}</h3>
-      )}
-
-      {blocksList.map((block) => {
-        if (block.isParallelRef) return null;
-
-        if (block.style === 'ms' || block.style === 'mr') {
-          if (!showSectionHeadings) return null;
-          return (
-            <p key={block.id} className={`scripture-division style-${block.style}`}>
-              {block.text}
-            </p>
-          );
-        }
-
-        if (block.style === 'qa') {
-          return (
-            <p key={block.id} className="scripture-acrostic">
-              {formatAcrosticText(block.text)}
-            </p>
-          );
-        }
-
-        if (block.isHeading) {
-          if (!showSectionHeadings) return null;
-          return (
-            <h2 key={block.id} className="scripture-section-heading">
-              {block.text}
-            </h2>
-          );
-        }
-
-        if (block.style === 'b') {
-          return <div key={block.id} className="scripture-stanza-break" />;
-        }
-
-        if (block.style === 'd') {
-          return (
-            <p key={block.id} className="scripture-superscription">
-              {renderBlockContent(block)}
-            </p>
-          );
-        }
-
-        const isFirstScriptureBlock = block.id === chInfo.firstScriptureBlockId;
-        const showMarginNumeralOnThisBlock =
-          isFirstScriptureBlock && !useDropCap && chInfo.showMarginNumeral;
-        const dropCapNum = isFirstScriptureBlock && useDropCap ? chapterNum : undefined;
-
-        const blockSegs = bc.segmentsByBlock.get(block.id) ?? [];
-        let leftBarColor: string | undefined;
-        for (const hl of chHighlights) {
-          if (hl.styleKey !== 'LEFT_BAR') continue;
-          const endV = Math.max(hl.verseNumber, hl.endVerse);
-          if (blockSegs.some((s) => s.verseNumber >= hl.verseNumber && s.verseNumber <= endV)) {
-            leftBarColor = (highlightPalette[hl.colorKey] ?? highlightPalette.OCHRE).pen;
-            break;
-          }
-        }
-
-        const gutterVerses = apparatus?.gutterNotesByBlock.get(block.id) ?? [];
-        const endingVerses = apparatus?.endNotesVersesByBlock.get(block.id) ?? [];
-        const inlineNotesForBlock =
-          chapterNotes && endingVerses.length > 0
-            ? endingVerses
-                .filter((ev) => ev.chapter === chapterNum)
-                .map((ev) => ({
-                  ...ev,
-                  key: `${bc.book.id}:${ev.chapter}:${ev.verse}`,
-                  body: chapterNotes.get(ev.verse),
-                }))
-                .filter((n): n is { chapter: number; verse: number; key: string; body: string } =>
-                  Boolean(n.body),
-                )
-            : [];
-
-        const isPoetry = POETRY_STYLES.has(block.style);
-
-        return (
-          <Fragment key={block.id}>
-            <div
-              className={`scripture-block-row ${leftBarColor ? 'has-left-bar' : ''}`}
-              style={leftBarColor ? { borderLeftColor: leftBarColor } : undefined}
-            >
-              {showMarginNumeralOnThisBlock && (
-                <span className="chapter-numeral--margin" aria-hidden="true">
-                  {chapterNum}
-                </span>
-              )}
-
-              <p className={`scripture-block style-${block.style} ${isPoetry ? 'is-poetry' : 'is-prose'}`}>
-                {renderBlockContent(block, dropCapNum)}
-              </p>
-
-              {(gutterVerses.length > 0 || inlineNotesForBlock.length > 0) && (
-                <div className="right-gutter-stack">
-                  {gutterVerses.length > 0 && (
-                    <button
-                      type="button"
-                      className="right-gutter-siglum"
-                      title={`Notes & cross-references (${bc.book.shortName} ${chapterNum}:${gutterVerses[0]})`}
-                      aria-label="Open notes and cross-references"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenReferences(bc, chapterNum, gutterVerses);
-                      }}
-                    >
-                      †
-                    </button>
-                  )}
-                  {inlineNotesForBlock.map((n) => {
-                    const collapsed = Boolean(chapterCollapsedNotes?.has(n.verse));
-                    return (
-                      <button
-                        key={`nib-${n.key}`}
-                        type="button"
-                        className={`right-gutter-nib ${!collapsed ? 'is-expanded' : ''}`}
-                        title={collapsed ? 'Show margin note' : 'Collapse margin note'}
-                        aria-label={collapsed ? 'Show margin note' : 'Collapse margin note'}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleCollapseNote(n.key);
-                        }}
-                      >
-                        <IconPen size={11} />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {inlineNotesForBlock.map((n) => {
-              if (chapterCollapsedNotes?.has(n.verse)) return null;
-              const isEditing = inlineEditingVerse === n.verse;
-              return (
-                <aside key={`note-card-${n.key}`} className="inline-margin-note">
-                  <div className="inline-margin-note__head">
-                    <span className="inline-margin-note__label">
-                      NOTE · {bc.book.shortName.toUpperCase()} {n.chapter}:{n.verse}
-                    </span>
-                    <div className="inline-margin-note__actions">
-                      <button
-                        type="button"
-                        className="text-action"
-                        onClick={() => {
-                          if (isEditing) {
-                            onCancelEditNote();
-                          } else {
-                            onStartEditNote(n.key, n.body);
-                          }
-                        }}
-                      >
-                        {isEditing ? 'Cancel' : 'Edit'}
-                      </button>
-                      <button
-                        type="button"
-                        className="text-action"
-                        onClick={() => onCollapseNote(n.key)}
-                      >
-                        Hide
-                      </button>
-                    </div>
-                  </div>
-
-                  {isEditing ? (
-                    <div className="inline-margin-note__editor">
-                      <textarea
-                        className="editorial-textarea"
-                        rows={2}
-                        value={inlineNoteDraft}
-                        onChange={(e) => onChangeInlineNoteDraft(e.target.value)}
-                      />
-                      <div className="inline-margin-note__save-row">
-                        <button
-                          type="button"
-                          className="editorial-btn editorial-btn--compact"
-                          onClick={() => {
-                            onSaveNoteForVerse(bc.book.id, bc.book.name, n.chapter, n.verse, '');
-                            onCancelEditNote();
-                          }}
-                        >
-                          Delete
-                        </button>
-                        <button
-                          type="button"
-                          className="editorial-btn editorial-btn--compact editorial-btn--primary"
-                          onClick={() => {
-                            onSaveNoteForVerse(
-                              bc.book.id,
-                              bc.book.name,
-                              n.chapter,
-                              n.verse,
-                              inlineNoteDraft,
-                            );
-                            onCancelEditNote();
-                          }}
-                        >
-                          Save
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="inline-margin-note__body">{n.body}</p>
-                  )}
-                </aside>
-              );
-            })}
-          </Fragment>
-        );
-      })}
-    </div>
-  );
-});
 
 export function ScrollReader({
   books,
@@ -1048,6 +275,17 @@ export function ScrollReader({
   const lastMeasuredSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
   const lastScrollProgressRef = useRef<number>(-1);
 
+  const refSheetReqIdRef = useRef(0);
+  const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const landingEdgeRef = useRef(landingEdge);
+  landingEdgeRef.current = landingEdge;
+  const initialPageIndexRef = useRef(initialPageIndex);
+  initialPageIndexRef.current = initialPageIndex;
+  const initialScrollRatioRef = useRef(initialScrollRatio);
+  initialScrollRatioRef.current = initialScrollRatio;
+  const effectiveLoadedBooksRef = useRef(effectiveLoadedBooks);
+  effectiveLoadedBooksRef.current = effectiveLoadedBooks;
+
   useEffect(() => {
     setHighlightStyle(settings.lastHighlightStyle);
   }, [settings.lastHighlightStyle]);
@@ -1059,7 +297,18 @@ export function ScrollReader({
     }
   }, [activeSelection]);
 
-  // Open Notes & References card for a block or single verse
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (copyFormatOpen) setCopyFormatOpen(false);
+      else if (referenceSheet) setReferenceSheet(null);
+      else if (versePeek) setVersePeek(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [copyFormatOpen, referenceSheet, versePeek]);
+
+  // Open Notes & References card for a block or single verse (guarded against stale async responses)
   const openReferencesFor = useCallback(
     async (
       bc: BookContent,
@@ -1067,6 +316,7 @@ export function ScrollReader({
       verses: number[],
       omittedBanner?: { requestedVerse: number; omitted: OmittedVerseEntity },
     ) => {
+      const reqId = ++refSheetReqIdRef.current;
       const uniqueVerses = Array.from(new Set(verses)).sort((a, b) => a - b);
       const footnotes: FootnoteEntity[] = [];
       const seenFn = new Set<number>();
@@ -1112,6 +362,7 @@ export function ScrollReader({
 
       if (rawXrefs.length > 0) {
         const previews = await bibleRepo.getCrossRefPreviews(rawXrefs.slice(0, 24), 4);
+        if (refSheetReqIdRef.current !== reqId) return;
         setReferenceSheet((cur) =>
           cur && cur.bookId === bc.book.id && cur.chapterNumber === ch
             ? { ...cur, xrefs: previews }
@@ -1128,14 +379,14 @@ export function ScrollReader({
     const bc =
       effectiveLoadedBooks.find((b) => b.book.id === omittedNotice.bookId) ?? bookContent;
     if (bc.book.id !== omittedNotice.bookId) return;
-    openReferencesFor(bc, omittedNotice.chapterNumber, [omittedNotice.anchorVerse], {
+    void openReferencesFor(bc, omittedNotice.chapterNumber, [omittedNotice.anchorVerse], {
       requestedVerse: omittedNotice.requestedVerse,
       omitted: omittedNotice.omitted,
     });
     onClearOmittedNotice();
   }, [omittedNotice, effectiveLoadedBooks, bookContent, openReferencesFor, onClearOmittedNotice]);
 
-  // Indexed maps from user archive (grouped per book:chapter so unrelated chapters don't re-render)
+  // Indexed maps from user archive (grouped per book:chapter so ChapterSection stays memoized)
   const highlightsByBookChapter = useMemo(() => {
     const map = new Map<string, HighlightItem[]>();
     for (const h of archive.highlights) {
@@ -1253,7 +504,6 @@ export function ScrollReader({
   const handleCancelEditNote = useCallback(() => {
     setInlineEditingKey(null);
   }, []);
-
   // Precompute inline apparatus per block for any BookContent
   const getBookApparatus = useCallback((bc: BookContent) => {
     const gutterNotesByBlock = new Map<number, number[]>();
@@ -1270,7 +520,7 @@ export function ScrollReader({
 
     for (const [vKeyStr, fns] of bc.footnotesByVerse.entries()) {
       if (fns.length === 0) continue;
-      const bId = bc.firstContentBlockIdByVerse.get(vKeyStr) ?? fns[0].blockId;
+      const bId = bc.firstContentBlockIdByVerse.get(vKeyStr) ?? fns[0]?.blockId;
       const [, vStr] = vKeyStr.split(':');
       const vNum = Number(vStr);
       if (bId && Number.isFinite(vNum)) addGutter(bId, vNum);
@@ -1333,11 +583,13 @@ export function ScrollReader({
         const minX = leftBound - 6;
         while (lo < hi) {
           const mid = (lo + hi) >> 1;
-          if (vOffsets[mid].x < minX) lo = mid + 1;
+          const midItem = vOffsets[mid];
+          if (midItem && midItem.x < minX) lo = mid + 1;
           else hi = mid;
         }
         for (let i = lo; i < vOffsets.length; i++) {
           const item = vOffsets[i];
+          if (!item) continue;
           if (item.x > rightBound) break;
           if (firstCh == null) {
             firstCh = item.ch;
@@ -1363,7 +615,9 @@ export function ScrollReader({
         const chOffsets = pagChapterOffsetsRef.current;
         let matchedCh: number | null = null;
         for (let i = 0; i < chOffsets.length; i++) {
-          if (chOffsets[i].x <= rightBound) matchedCh = chOffsets[i].ch;
+          const chOffset = chOffsets[i];
+          if (!chOffset) continue;
+          if (chOffset.x <= rightBound) matchedCh = chOffset.ch;
           else break;
         }
         if (matchedCh != null) {
@@ -1644,6 +898,37 @@ export function ScrollReader({
     triggerTurn3D(chapterEnterDir, 'chapter');
   }, [chapterAnimNonce, chapterEnterDir, triggerTurn3D]);
 
+  const updateVisibleScrollSpan = useCallback((el: HTMLElement, visibleChapters?: HTMLElement[]) => {
+    const elRect = el.getBoundingClientRect();
+    const vTop = elRect.top + 8;
+    const vBot = elRect.bottom - 36;
+    const scopeNodes = visibleChapters && visibleChapters.length > 0 ? visibleChapters : [el];
+    let firstV: { ch: number; v: number } | null = null;
+    let lastV: { ch: number; v: number } | null = null;
+    for (const scopeEl of scopeNodes) {
+      const vEls = scopeEl.querySelectorAll<HTMLElement>('[data-book-id][data-chapter][data-verse]');
+      for (const vel of vEls) {
+        const r = vel.getBoundingClientRect();
+        if (r.bottom >= vTop && r.top <= vBot) {
+          const ch = Number(vel.dataset.chapter);
+          const v = Number(vel.dataset.verse);
+          if (!Number.isFinite(ch) || !Number.isFinite(v)) continue;
+          if (!firstV) firstV = { ch, v };
+          lastV = { ch, v };
+        }
+      }
+    }
+    if (firstV && lastV) {
+      if (firstV.ch === lastV.ch) {
+        setScrollVerseSpan(
+          lastV.v > firstV.v ? `${firstV.ch}:${firstV.v}–${lastV.v}` : `${firstV.ch}:${firstV.v}`,
+        );
+      } else {
+        setScrollVerseSpan(`${firstV.ch}:${firstV.v}–${lastV.ch}:${lastV.v}`);
+      }
+    }
+  }, []);
+
   // Synchronously position before paint on explicit navigation or mode switch
   useLayoutEffect(() => {
     const chapterKey = `${bookContent.book.id}:${scrollNonce}:${chapterNumber}`;
@@ -1652,9 +937,10 @@ export function ScrollReader({
       handledScrollNonceRef.current = -1;
       const flow = pagFlowRef.current;
       if (flow) flow.style.transition = 'none';
+      const currentLandingEdge = landingEdgeRef.current;
       pendingLandingRef.current = {
         key: chapterKey,
-        edge: landingEdge,
+        edge: currentLandingEdge,
         chapter: chapterNumber,
         verse: targetVerse,
       };
@@ -1672,10 +958,10 @@ export function ScrollReader({
       }
 
       let targetPg = 0;
-      if (landingEdge === 'end') {
+      if (currentLandingEdge === 'end') {
         targetPg = Math.max(0, total - 1);
-      } else if (landingEdge === 'restore') {
-        targetPg = Math.max(0, Math.min(total - 1, initialPageIndex));
+      } else if (currentLandingEdge === 'restore') {
+        targetPg = Math.max(0, Math.min(total - 1, initialPageIndexRef.current));
       } else {
         targetPg = findPaginatedPageForLocation(chapterNumber, targetVerse, step, total);
       }
@@ -1720,13 +1006,17 @@ export function ScrollReader({
     if (chEl) {
       const elRect = el.getBoundingClientRect();
       const chTop = chEl.getBoundingClientRect().top - elRect.top + el.scrollTop;
+      const curScrollRatio = initialScrollRatioRef.current;
       if (
-        landingEdge === 'restore' &&
+        landingEdgeRef.current === 'restore' &&
         restoredScrollKeyRef.current !== chapterKey &&
-        initialScrollRatio > 0.01
+        curScrollRatio > 0.01
       ) {
-        el.scrollTo({ top: chTop + chEl.offsetHeight * initialScrollRatio, behavior: 'auto' });
-      } else if (chapterNumber === 1 && bookContent.book.id === effectiveLoadedBooks[0]?.book.id) {
+        el.scrollTo({ top: chTop + chEl.offsetHeight * curScrollRatio, behavior: 'auto' });
+      } else if (
+        chapterNumber === 1 &&
+        bookContent.book.id === effectiveLoadedBooksRef.current[0]?.book.id
+      ) {
         el.scrollTo({ top: 0, behavior: 'auto' });
       } else {
         el.scrollTo({ top: Math.max(0, chTop - 20), behavior: 'auto' });
@@ -1737,8 +1027,19 @@ export function ScrollReader({
     restoredScrollKeyRef.current = chapterKey;
     checkInfiniteBounds(el);
     requestAnimationFrame(() => updateVisibleScrollSpan(el));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scrollNonce, isPaginated, targetVerse, bookContent.book.id, chapterNumber]);
+  }, [
+    scrollNonce,
+    isPaginated,
+    targetVerse,
+    bookContent.book.id,
+    chapterNumber,
+    computePaginationMetrics,
+    findPaginatedPageForLocation,
+    pageStep,
+    updatePaginatedSpan,
+    checkInfiniteBounds,
+    updateVisibleScrollSpan,
+  ]);
 
   // Preserve exact scrollTop when books prepend or evict above the viewport & cache scroll chapters
   useLayoutEffect(() => {
@@ -1913,14 +1214,13 @@ export function ScrollReader({
     };
 
     const onPinchTouchMove = (e: TouchEvent) => {
-      if (e.touches.length === 2 && pinchStartDist != null) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      if (e.touches.length === 2 && pinchStartDist != null && t0 && t1) {
         e.preventDefault();
-        const dist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY,
-        );
+        const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
         const ratio = dist / Math.max(10, pinchStartDist);
-        const nextFont = Math.max(14, Math.min(30, Math.round(pinchStartFont * ratio)));
+        const nextFont = Math.max(11, Math.min(38, Math.round(pinchStartFont * ratio)));
         const now = performance.now();
         if (nextFont !== lastPinchFont && now - lastPinchAppliedAt >= 90) {
           lastPinchFont = nextFont;
@@ -1938,11 +1238,10 @@ export function ScrollReader({
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) {
-        pinchStartDist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY,
-        );
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      if (e.touches.length === 2 && t0 && t1) {
+        pinchStartDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
         pinchStartFont = fontSizeRef.current;
         lastPinchFont = pinchStartFont;
         lastPinchAppliedAt = 0;
@@ -1951,12 +1250,12 @@ export function ScrollReader({
           el.addEventListener('touchmove', onPinchTouchMove, { passive: false });
           pinchMoveAttached = true;
         }
-      } else if (e.touches.length === 1) {
+      } else if (e.touches.length === 1 && t0) {
         pinchStartDist = null;
         detachPinchMove();
         swipeStart = {
-          x: e.touches[0].clientX,
-          y: e.touches[0].clientY,
+          x: t0.clientX,
+          y: t0.clientY,
           t: performance.now(),
         };
       }
@@ -1972,10 +1271,12 @@ export function ScrollReader({
       }
       if (e.touches.length === 0 && swipeStart) {
         const t = e.changedTouches[0];
-        const dx = t.clientX - swipeStart.x;
-        const dy = t.clientY - swipeStart.y;
-        const dt = performance.now() - swipeStart.t;
+        const prev = swipeStart;
         swipeStart = null;
+        if (!t) return;
+        const dx = t.clientX - prev.x;
+        const dy = t.clientY - prev.y;
+        const dt = performance.now() - prev.t;
         const isFlick = dt < 280 && Math.abs(dx) > 26 && Math.abs(dx) > Math.abs(dy) * 1.15;
         const isSwipe = Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2;
         if (isFlick || isSwipe) {
@@ -2000,18 +1301,18 @@ export function ScrollReader({
 
   // Keep noteDraft synced with activeSelection
   useEffect(() => {
-    if (pendingOpenNoteRef.current && activeSelection) {
-      pendingOpenNoteRef.current = false;
-      setNoteOpen(true);
-    } else {
-      setNoteOpen(false);
-    }
+    const shouldOpenNote = Boolean(activeSelection && pendingOpenNoteRef.current);
+    pendingOpenNoteRef.current = false;
+    setNoteOpen(shouldOpenNote);
     if (!activeSelection) return;
     setNoteDraft(
       notesByKey.get(
         `${activeSelection.bookId}:${activeSelection.chapterNumber}:${activeSelection.startVerse}`,
       ) ?? '',
     );
+    if (shouldOpenNote) {
+      requestAnimationFrame(() => noteTextareaRef.current?.focus());
+    }
   }, [activeSelection, notesByKey]);
 
   useEffect(() => {
@@ -2019,37 +1320,6 @@ export function ScrollReader({
       if (scrollRafRef.current != null) cancelAnimationFrame(scrollRafRef.current);
       if (scrollSaveTimerRef.current) window.clearTimeout(scrollSaveTimerRef.current);
     };
-  }, []);
-
-  const updateVisibleScrollSpan = useCallback((el: HTMLElement, visibleChapters?: HTMLElement[]) => {
-    const elRect = el.getBoundingClientRect();
-    const vTop = elRect.top + 8;
-    const vBot = elRect.bottom - 36;
-    const scopeNodes = visibleChapters && visibleChapters.length > 0 ? visibleChapters : [el];
-    let firstV: { ch: number; v: number } | null = null;
-    let lastV: { ch: number; v: number } | null = null;
-    for (const scopeEl of scopeNodes) {
-      const vEls = scopeEl.querySelectorAll<HTMLElement>('[data-book-id][data-chapter][data-verse]');
-      for (const vel of vEls) {
-        const r = vel.getBoundingClientRect();
-        if (r.bottom >= vTop && r.top <= vBot) {
-          const ch = Number(vel.dataset.chapter);
-          const v = Number(vel.dataset.verse);
-          if (!Number.isFinite(ch) || !Number.isFinite(v)) continue;
-          if (!firstV) firstV = { ch, v };
-          lastV = { ch, v };
-        }
-      }
-    }
-    if (firstV && lastV) {
-      if (firstV.ch === lastV.ch) {
-        setScrollVerseSpan(
-          lastV.v > firstV.v ? `${firstV.ch}:${firstV.v}–${lastV.v}` : `${firstV.ch}:${firstV.v}`,
-        );
-      } else {
-        setScrollVerseSpan(`${firstV.ch}:${firstV.v}–${lastV.ch}:${lastV.v}`);
-      }
-    }
   }, []);
 
   const handleScroll = () => {
@@ -2075,7 +1345,9 @@ export function ScrollReader({
       let hi = chapters.length - 1;
       while (lo <= hi) {
         const mid = (lo + hi) >> 1;
-        const rect = chapters[mid].getBoundingClientRect();
+        const midEl = chapters[mid];
+        if (!midEl) break;
+        const rect = midEl.getBoundingClientRect();
         if (rect.top <= anchorY) {
           activeIdx = mid;
           lo = mid + 1;
@@ -2089,13 +1361,17 @@ export function ScrollReader({
       // Collect only the 1-3 chapters intersecting the visible viewport for verse span calculation
       const visibleChapters: HTMLElement[] = [];
       let scanStart = activeIdx;
-      while (scanStart > 0 && chapters[scanStart - 1].getBoundingClientRect().bottom >= vTop) {
+      while (scanStart > 0) {
+        const prevChEl = chapters[scanStart - 1];
+        if (!prevChEl || prevChEl.getBoundingClientRect().bottom < vTop) break;
         scanStart--;
       }
       for (let i = scanStart; i < chapters.length; i++) {
-        const r = chapters[i].getBoundingClientRect();
+        const chEl = chapters[i];
+        if (!chEl) continue;
+        const r = chEl.getBoundingClientRect();
         if (r.top > vBot) break;
-        if (r.bottom >= vTop) visibleChapters.push(chapters[i]);
+        if (r.bottom >= vTop) visibleChapters.push(chEl);
       }
 
       updateVisibleScrollSpan(el, visibleChapters);
@@ -2135,9 +1411,9 @@ export function ScrollReader({
   const renderFootnoteBody = (bodyPlain: string) => {
     const parts: React.ReactNode[] = [];
     let lastIndex = 0;
-    SCRIPTURE_REF_REGEX.lastIndex = 0;
+    const regex = /\b(?:[1-3]\s+)?[A-Za-z][A-Za-z.]+\s+\d+:\d+(?:-\d+)?\b/g;
     let match: RegExpExecArray | null;
-    while ((match = SCRIPTURE_REF_REGEX.exec(bodyPlain)) !== null) {
+    while ((match = regex.exec(bodyPlain)) !== null) {
       if (match.index > lastIndex) {
         parts.push(<Fragment key={`t-${lastIndex}`}>{bodyPlain.slice(lastIndex, match.index)}</Fragment>);
       }
@@ -2751,17 +2027,21 @@ export function ScrollReader({
                 ))}
               </div>
 
-              {activeSelection.existingHighlightId != null && (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title="Remove highlight"
-                  aria-label="Remove highlight"
-                  onClick={() => onRemoveHighlight(activeSelection.existingHighlightId!)}
-                >
-                  <IconTrash size={15} />
-                </button>
-              )}
+              {(() => {
+                const hlId = activeSelection.existingHighlightId;
+                if (hlId == null) return null;
+                return (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    title="Remove highlight"
+                    aria-label="Remove highlight"
+                    onClick={() => onRemoveHighlight(hlId)}
+                  >
+                    <IconTrash size={15} />
+                  </button>
+                );
+              })()}
             </div>
 
             <div className="selection-bar__actions">
@@ -2831,6 +2111,7 @@ export function ScrollReader({
           {noteOpen && (
             <div className="note-editor">
               <textarea
+                ref={noteTextareaRef}
                 className="editorial-textarea"
                 aria-label={`Margin note for ${activeSelection.referenceLabel}`}
                 rows={3}

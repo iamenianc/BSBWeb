@@ -5,14 +5,12 @@ export interface WordToken {
   text: string;
 }
 
-const WORD_REGEX = /\S+/g;
-
 export function tokenizeWords(text: string): WordToken[] {
   const result: WordToken[] = [];
   let idx = 0;
-  WORD_REGEX.lastIndex = 0;
+  const regex = /\S+/g;
   let match: RegExpExecArray | null;
-  while ((match = WORD_REGEX.exec(text)) !== null) {
+  while ((match = regex.exec(text)) !== null) {
     result.push({
       wordIndex: idx++,
       startChar: match.index,
@@ -34,10 +32,15 @@ export function buildWordAnchor(
   }
   const sIdx = Math.max(0, Math.min(startWordIdx, tokens.length - 1));
   const eIdx = Math.max(sIdx, Math.min(endWordIdx, tokens.length - 1));
+  const startTok = tokens[sIdx];
+  const endTok = tokens[eIdx];
+  if (!startTok || !endTok) {
+    return { startWordIdx: 0, endWordIdx: 0, exactQuote: '' };
+  }
   return {
     startWordIdx: sIdx,
     endWordIdx: eIdx,
-    exactQuote: text.slice(tokens[sIdx].startChar, tokens[eIdx].endChar),
+    exactQuote: text.slice(startTok.startChar, endTok.endChar),
   };
 }
 
@@ -57,5 +60,8 @@ export function resolveSegmentCharRange(
   if (ovStart > ovEnd) return null;
   const localStart = Math.max(0, Math.min(ovStart - segFirstWord, tokens.length - 1));
   const localEnd = Math.max(localStart, Math.min(ovEnd - segFirstWord, tokens.length - 1));
-  return [tokens[localStart].startChar, tokens[localEnd].endChar];
+  const startTok = tokens[localStart];
+  const endTok = tokens[localEnd];
+  if (!startTok || !endTok) return null;
+  return [startTok.startChar, endTok.endChar];
 }

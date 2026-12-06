@@ -164,7 +164,6 @@ export interface AmbientStageOptions {
 
 export class AmbientStage {
   private bgContainer: HTMLElement;
-  private fxContainer: HTMLElement;
 
   private renderer: THREE.WebGLRenderer | null = null;
   private fxRenderer: THREE.WebGLRenderer | null = null;
@@ -186,6 +185,15 @@ export class AmbientStage {
 
   private moteTexture: THREE.CanvasTexture;
   private backdropGeom: THREE.PlaneGeometry;
+  private backdropUniforms: {
+    uBaseColor: THREE.IUniform<THREE.Color>;
+    uAccentColor: THREE.IUniform<THREE.Color>;
+    uLightPos: THREE.IUniform<THREE.Vector2>;
+    uTime: THREE.IUniform<number>;
+    uDark: THREE.IUniform<number>;
+    uScroll: THREE.IUniform<number>;
+    uAtmosphere: THREE.IUniform<number>;
+  };
   private backdropMat: THREE.ShaderMaterial;
   private motesGeom: THREE.BufferGeometry;
   private motesPoints: THREE.Points;
@@ -198,6 +206,15 @@ export class AmbientStage {
 
   private sweepGeom: THREE.PlaneGeometry;
   private sweepBasePos: Float32Array;
+  private sweepPosAttr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null;
+  private sweepUniforms: {
+    uPaperColor: THREE.IUniform<THREE.Color>;
+    uGoldColor: THREE.IUniform<THREE.Color>;
+    uAccentColor: THREE.IUniform<THREE.Color>;
+    uEnvelope: THREE.IUniform<number>;
+    uDir: THREE.IUniform<number>;
+    uDark: THREE.IUniform<number>;
+  };
   private sweepMat: THREE.ShaderMaterial;
   private sweepMesh: THREE.Mesh;
   private sweepActive = false;
@@ -205,6 +222,13 @@ export class AmbientStage {
   private sweepProgress = 0;
 
   private rippleGeom: THREE.PlaneGeometry;
+  private rippleUniforms: {
+    uProgress: THREE.IUniform<number>;
+    uGoldColor: THREE.IUniform<THREE.Color>;
+    uAccentColor: THREE.IUniform<THREE.Color>;
+    uDark: THREE.IUniform<number>;
+    uAspect: THREE.IUniform<number>;
+  };
   private rippleMat: THREE.ShaderMaterial;
   private rippleMesh: THREE.Mesh;
   private rippleActive = false;
@@ -229,7 +253,6 @@ export class AmbientStage {
     options: AmbientStageOptions = {},
   ) {
     this.bgContainer = bgContainer;
-    this.fxContainer = fxContainer;
     this.palette = initialPalette;
     this.atmosphereEnabled = options.atmosphereEnabled ?? true;
     this.animationsEnabled = options.animationsEnabled ?? true;
@@ -287,18 +310,19 @@ export class AmbientStage {
     this.moteTexture = createSoftMoteTexture();
 
     // Full-viewport rag-paper & warm lamp-light shader backdrop
+    this.backdropUniforms = {
+      uBaseColor: { value: new THREE.Color(initialPalette.desk) },
+      uAccentColor: { value: new THREE.Color(initialPalette.accent) },
+      uLightPos: { value: new THREE.Vector2(0.55, 0.6) },
+      uTime: { value: 0 },
+      uDark: { value: initialPalette.isDark ? 1 : 0 },
+      uScroll: { value: 0 },
+      uAtmosphere: { value: this.atmosphereEnabled ? 1 : 0 },
+    };
     this.backdropMat = new THREE.ShaderMaterial({
       vertexShader: PAPER_VERTEX_SHADER,
       fragmentShader: PAPER_FRAGMENT_SHADER,
-      uniforms: {
-        uBaseColor: { value: new THREE.Color(initialPalette.desk) },
-        uAccentColor: { value: new THREE.Color(initialPalette.accent) },
-        uLightPos: { value: new THREE.Vector2(0.55, 0.6) },
-        uTime: { value: 0 },
-        uDark: { value: initialPalette.isDark ? 1 : 0 },
-        uScroll: { value: 0 },
-        uAtmosphere: { value: this.atmosphereEnabled ? 1 : 0 },
-      },
+      uniforms: this.backdropUniforms,
       depthWrite: false,
     });
     this.backdropGeom = new THREE.PlaneGeometry(26, 16);
@@ -352,18 +376,22 @@ export class AmbientStage {
 
     // 3D curved light-wave ribbon for page & chapter turns (feathered alpha, zero hard rectangles)
     this.sweepGeom = new THREE.PlaneGeometry(3.4, 7.2, 28, 12);
-    this.sweepBasePos = new Float32Array(this.sweepGeom.attributes.position.array);
+    this.sweepPosAttr = this.sweepGeom.getAttribute('position') ?? null;
+    this.sweepBasePos = this.sweepPosAttr
+      ? new Float32Array(this.sweepPosAttr.array)
+      : new Float32Array(0);
+    this.sweepUniforms = {
+      uPaperColor: { value: new THREE.Color(initialPalette.paper) },
+      uGoldColor: { value: new THREE.Color(initialPalette.goldLeaf) },
+      uAccentColor: { value: new THREE.Color(initialPalette.accent) },
+      uEnvelope: { value: 0 },
+      uDir: { value: 1 },
+      uDark: { value: initialPalette.isDark ? 1 : 0 },
+    };
     this.sweepMat = new THREE.ShaderMaterial({
       vertexShader: SWEEP_VERTEX_SHADER,
       fragmentShader: SWEEP_FRAGMENT_SHADER,
-      uniforms: {
-        uPaperColor: { value: new THREE.Color(initialPalette.paper) },
-        uGoldColor: { value: new THREE.Color(initialPalette.goldLeaf) },
-        uAccentColor: { value: new THREE.Color(initialPalette.accent) },
-        uEnvelope: { value: 0 },
-        uDir: { value: 1 },
-        uDark: { value: initialPalette.isDark ? 1 : 0 },
-      },
+      uniforms: this.sweepUniforms,
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -374,16 +402,17 @@ export class AmbientStage {
 
     // 3D radial luminous ripple for book / chapter jumps
     this.rippleGeom = new THREE.PlaneGeometry(18, 11);
+    this.rippleUniforms = {
+      uProgress: { value: 0 },
+      uGoldColor: { value: new THREE.Color(initialPalette.goldLeaf) },
+      uAccentColor: { value: new THREE.Color(initialPalette.accent) },
+      uDark: { value: initialPalette.isDark ? 1 : 0 },
+      uAspect: { value: w / h },
+    };
     this.rippleMat = new THREE.ShaderMaterial({
       vertexShader: PAPER_VERTEX_SHADER,
       fragmentShader: RIPPLE_FRAGMENT_SHADER,
-      uniforms: {
-        uProgress: { value: 0 },
-        uGoldColor: { value: new THREE.Color(initialPalette.goldLeaf) },
-        uAccentColor: { value: new THREE.Color(initialPalette.accent) },
-        uDark: { value: initialPalette.isDark ? 1 : 0 },
-        uAspect: { value: w / h },
-      },
+      uniforms: this.rippleUniforms,
       transparent: true,
       depthWrite: false,
     });
@@ -407,18 +436,18 @@ export class AmbientStage {
     this.palette = palette;
     this.scene.background = new THREE.Color(palette.desk);
 
-    this.backdropMat.uniforms.uBaseColor.value.set(palette.desk);
-    this.backdropMat.uniforms.uAccentColor.value.set(palette.accent);
-    this.backdropMat.uniforms.uDark.value = palette.isDark ? 1 : 0;
+    this.backdropUniforms.uBaseColor.value.set(palette.desk);
+    this.backdropUniforms.uAccentColor.value.set(palette.accent);
+    this.backdropUniforms.uDark.value = palette.isDark ? 1 : 0;
 
-    this.sweepMat.uniforms.uPaperColor.value.set(palette.paper);
-    this.sweepMat.uniforms.uGoldColor.value.set(palette.goldLeaf);
-    this.sweepMat.uniforms.uAccentColor.value.set(palette.accent);
-    this.sweepMat.uniforms.uDark.value = palette.isDark ? 1 : 0;
+    this.sweepUniforms.uPaperColor.value.set(palette.paper);
+    this.sweepUniforms.uGoldColor.value.set(palette.goldLeaf);
+    this.sweepUniforms.uAccentColor.value.set(palette.accent);
+    this.sweepUniforms.uDark.value = palette.isDark ? 1 : 0;
 
-    this.rippleMat.uniforms.uGoldColor.value.set(palette.goldLeaf);
-    this.rippleMat.uniforms.uAccentColor.value.set(palette.accent);
-    this.rippleMat.uniforms.uDark.value = palette.isDark ? 1 : 0;
+    this.rippleUniforms.uGoldColor.value.set(palette.goldLeaf);
+    this.rippleUniforms.uAccentColor.value.set(palette.accent);
+    this.rippleUniforms.uDark.value = palette.isDark ? 1 : 0;
 
     this.motesMat.color.set(palette.goldLeaf);
     this.fxMotesMat.color.set(palette.goldLeaf);
@@ -429,7 +458,7 @@ export class AmbientStage {
 
   public setAtmosphereEnabled(enabled: boolean): void {
     this.atmosphereEnabled = enabled;
-    this.backdropMat.uniforms.uAtmosphere.value = enabled ? 1 : 0;
+    this.backdropUniforms.uAtmosphere.value = enabled ? 1 : 0;
     this.syncAtmosphereVisibility();
     this.bgDirty = true;
     this.scheduleFrame();
@@ -443,7 +472,7 @@ export class AmbientStage {
       this.sweepMesh.visible = false;
       this.rippleActive = false;
       this.rippleMesh.visible = false;
-      this.rippleMat.uniforms.uProgress.value = 0;
+      this.rippleUniforms.uProgress.value = 0;
     }
     this.scheduleFrame();
   }
@@ -456,7 +485,7 @@ export class AmbientStage {
 
   public setScrollFactor(factor: number): void {
     this.scrollFactor = factor;
-    this.backdropMat.uniforms.uScroll.value = factor;
+    this.backdropUniforms.uScroll.value = factor;
     this.bgDirty = true;
     this.scheduleFrame();
   }
@@ -468,7 +497,7 @@ export class AmbientStage {
     this.sweepProgress = 0;
     this.sweepActive = true;
     this.sweepMesh.visible = true;
-    this.sweepMat.uniforms.uDir.value = direction;
+    this.sweepUniforms.uDir.value = direction;
     this.updateSweepMesh(0.001);
     this.scheduleFrame();
   }
@@ -478,7 +507,7 @@ export class AmbientStage {
     this.rippleProgress = 0.001;
     this.rippleActive = true;
     this.rippleMesh.visible = true;
-    this.rippleMat.uniforms.uProgress.value = this.rippleProgress;
+    this.rippleUniforms.uProgress.value = this.rippleProgress;
     this.scheduleFrame();
   }
 
@@ -500,21 +529,23 @@ export class AmbientStage {
     const travel = (1 - eased * 2) * 4.6 * this.sweepDir;
     const envelope = Math.sin(p * Math.PI);
 
-    const pos = this.sweepMesh.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const bx = this.sweepBasePos[i * 3];
-      const by = this.sweepBasePos[i * 3 + 1];
-      const u = (bx + 1.7) / 3.4;
-      const waveZ = Math.sin(u * Math.PI) * 0.85 * envelope;
-      const twistX = bx * (0.78 + 0.24 * envelope);
-      const bendY = by + Math.sin(u * Math.PI) * 0.1 * envelope;
-      pos.setXYZ(i, twistX, bendY, waveZ);
+    const pos = this.sweepPosAttr;
+    if (pos) {
+      for (let i = 0; i < pos.count; i++) {
+        const bx = this.sweepBasePos[i * 3] ?? 0;
+        const by = this.sweepBasePos[i * 3 + 1] ?? 0;
+        const u = (bx + 1.7) / 3.4;
+        const waveZ = Math.sin(u * Math.PI) * 0.85 * envelope;
+        const twistX = bx * (0.78 + 0.24 * envelope);
+        const bendY = by + Math.sin(u * Math.PI) * 0.1 * envelope;
+        pos.setXYZ(i, twistX, bendY, waveZ);
+      }
+      pos.needsUpdate = true;
     }
-    pos.needsUpdate = true;
 
     this.sweepMesh.position.set(travel, 0, 0.7);
     this.sweepMesh.rotation.y = -this.sweepDir * (0.42 - eased * 0.84);
-    this.sweepMat.uniforms.uEnvelope.value = envelope;
+    this.sweepUniforms.uEnvelope.value = envelope;
   }
 
   private handleReducedMotionChange = (e: MediaQueryListEvent): void => {
@@ -557,7 +588,7 @@ export class AmbientStage {
     this.fxCamera.updateProjectionMatrix();
     this.fxRenderer?.setSize(w, h);
 
-    this.rippleMat.uniforms.uAspect.value = w / h;
+    this.rippleUniforms.uAspect.value = w / h;
     this.bgDirty = true;
     this.scheduleFrame();
   };
@@ -570,7 +601,7 @@ export class AmbientStage {
     const ny = -(e.clientY / h) * 2 + 1;
     this.pointer.set(nx, ny);
     if (this.parallaxEnabled && !this.reducedMotion) {
-      this.backdropMat.uniforms.uLightPos.value.set(0.5 + nx * 0.16, 0.55 + ny * 0.14);
+      this.backdropUniforms.uLightPos.value.set(0.5 + nx * 0.16, 0.55 + ny * 0.14);
       this.bgDirty = true;
       this.scheduleFrame();
     }
@@ -587,7 +618,7 @@ export class AmbientStage {
 
     const now = performance.now();
     const t = now * 0.001;
-    this.backdropMat.uniforms.uTime.value = t;
+    this.backdropUniforms.uTime.value = t;
 
     const parallaxActive = this.parallaxEnabled && !this.reducedMotion && !this.isCoarsePointer;
     const targetX = parallaxActive ? this.pointer.x : 0;
@@ -631,7 +662,7 @@ export class AmbientStage {
       if (this.sweepProgress >= 1) {
         this.sweepActive = false;
         this.sweepMesh.visible = false;
-        this.sweepMat.uniforms.uEnvelope.value = 0;
+        this.sweepUniforms.uEnvelope.value = 0;
       } else {
         this.updateSweepMesh(this.sweepProgress);
       }
@@ -642,9 +673,9 @@ export class AmbientStage {
       if (this.rippleProgress >= 1) {
         this.rippleActive = false;
         this.rippleMesh.visible = false;
-        this.rippleMat.uniforms.uProgress.value = 0;
+        this.rippleUniforms.uProgress.value = 0;
       } else {
-        this.rippleMat.uniforms.uProgress.value = this.rippleProgress;
+        this.rippleUniforms.uProgress.value = this.rippleProgress;
       }
     }
 
@@ -717,6 +748,5 @@ export class AmbientStage {
       this.fxRenderer.dispose();
       this.fxRenderer.domElement.remove();
     }
-    void this.fxContainer;
   }
 }

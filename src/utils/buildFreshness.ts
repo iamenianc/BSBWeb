@@ -64,7 +64,7 @@ export async function reloadToFreshBuild(targetBuildId: string): Promise<boolean
   writeReloadGuard(targetBuildId);
 
   try {
-    const docUrl = window.location.href.split('#')[0];
+    const docUrl = window.location.href.split('#')[0] ?? window.location.href;
     await fetch(docUrl, { cache: 'reload', credentials: 'same-origin' });
   } catch {
     // Offline or network hiccup — do not force reload into a broken offline state.

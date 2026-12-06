@@ -1,24 +1,223 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type BookmarkItem,
+  type CanonOrder,
+  type ChapterNumeralStyle,
+  type CopyFormat,
   DEFAULT_ARCHIVE,
   DEFAULT_SETTINGS,
+  type FontChoice,
   type HighlightColorKey,
   type HighlightItem,
   type HighlightStyleKey,
   type LastReadPosition,
   type MarginNoteItem,
   type ReaderSettings,
+  type ReadingHistoryItem,
+  type ReadingTheme,
   type WebUserArchive,
   verseIdOf,
 } from './models';
 
 const STORAGE_KEY = 'bsbapp_web_archive_v1';
 
-function normalizeArchive(raw: unknown): WebUserArchive {
-  if (!raw || typeof raw !== 'object') return DEFAULT_ARCHIVE;
-  const obj = raw as Partial<WebUserArchive>;
-  const rawSettings = (obj.settings ?? {}) as Partial<ReaderSettings> & { readingMode?: string };
+const VALID_THEMES = new Set<ReadingTheme>([
+  'WARM_CREAM',
+  'MUTED_STONE',
+  'SAGE_GREEN',
+  'SOFT_CHARCOAL',
+  'DARK_BLUE',
+  'AMOLED_DARK',
+  'HIGH_CONTRAST_LIGHT',
+  'HIGH_CONTRAST_DARK',
+]);
+
+const VALID_FONTS = new Set<FontChoice>([
+  'LITERATA',
+  'EB_GARAMOND',
+  'SOURCE_SERIF_4',
+  'SPECTRAL',
+  'ALEGREYA',
+  'ATKINSON_HYPERLEGIBLE',
+]);
+
+const VALID_CANONS = new Set<CanonOrder>(['PROTESTANT', 'TANAKH']);
+const VALID_COPY_FORMATS = new Set<CopyFormat>([
+  'WITH_CITATION',
+  'PLAIN_PROSE',
+  'WITH_VERSE_NUMBERS',
+]);
+const VALID_CHAPTER_STYLES = new Set<ChapterNumeralStyle>(['MARGIN', 'DROP']);
+const VALID_HL_COLORS = new Set<HighlightColorKey>(['OCHRE', 'SAGE', 'SLATE', 'ROSE']);
+const VALID_HL_STYLES = new Set<HighlightStyleKey>(['WASH', 'UNDERLINE', 'LEFT_BAR']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number, decimals = 0): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  const clamped = Math.max(min, Math.min(max, value));
+  return decimals > 0 ? Number(clamped.toFixed(decimals)) : Math.round(clamped);
+}
+
+function asPositiveInt(value: unknown, fallback = 1): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1
+    ? Math.floor(value)
+    : fallback;
+}
+
+function pickEnum<T extends string>(value: unknown, allowed: Set<T>, fallback: T): T {
+  return typeof value === 'string' && allowed.has(value as T) ? (value as T) : fallback;
+}
+
+function sanitizeHighlights(raw: unknown): HighlightItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: HighlightItem[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const bookId = asPositiveInt(item.bookId, 0);
+    const chapterNumber = asPositiveInt(item.chapterNumber, 0);
+    const verseNumber = asPositiveInt(item.verseNumber, 0);
+    if (!bookId || !chapterNumber || !verseNumber || typeof item.bookName !== 'string') continue;
+    const endVerse = Math.max(verseNumber, asPositiveInt(item.endVerse, verseNumber));
+    const startWordIdx = clampNumber(item.startWordIdx, 0, 100_000, 0);
+    const endWordIdx = clampNumber(item.endWordIdx, startWordIdx, 100_000, startWordIdx);
+    out.push({
+      id: typeof item.id === 'number' && Number.isFinite(item.id) ? item.id : Date.now() + out.length,
+      verseId:
+        typeof item.verseId === 'number' && Number.isFinite(item.verseId)
+          ? item.verseId
+          : verseIdOf(bookId, chapterNumber, verseNumber),
+      bookId,
+      bookName: item.bookName,
+      chapterNumber,
+      verseNumber,
+      endVerse,
+      startWordIdx,
+      endWordIdx,
+      colorKey: pickEnum(item.colorKey, VALID_HL_COLORS, 'OCHRE'),
+      styleKey: pickEnum(item.styleKey, VALID_HL_STYLES, 'WASH'),
+      snippet: typeof item.snippet === 'string' ? item.snippet.slice(0, 260) : '',
+      createdAt:
+        typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+          ? item.createdAt
+          : Date.now(),
+    });
+  }
+  return out;
+}
+
+function sanitizeNotes(raw: unknown): MarginNoteItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: MarginNoteItem[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const bookId = asPositiveInt(item.bookId, 0);
+    const chapterNumber = asPositiveInt(item.chapterNumber, 0);
+    const verseNumber = asPositiveInt(item.verseNumber, 0);
+    if (
+      !bookId ||
+      !chapterNumber ||
+      !verseNumber ||
+      typeof item.bookName !== 'string' ||
+      typeof item.body !== 'string' ||
+      !item.body.trim()
+    ) {
+      continue;
+    }
+    out.push({
+      verseId:
+        typeof item.verseId === 'number' && Number.isFinite(item.verseId)
+          ? item.verseId
+          : verseIdOf(bookId, chapterNumber, verseNumber),
+      bookId,
+      bookName: item.bookName,
+      chapterNumber,
+      verseNumber,
+      body: item.body.trim(),
+      updatedAt:
+        typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt)
+          ? item.updatedAt
+          : Date.now(),
+    });
+  }
+  return out;
+}
+
+function sanitizeBookmarks(raw: unknown): BookmarkItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: BookmarkItem[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const bookId = asPositiveInt(item.bookId, 0);
+    const chapterNumber = asPositiveInt(item.chapterNumber, 0);
+    const verseNumber = asPositiveInt(item.verseNumber, 0);
+    if (!bookId || !chapterNumber || !verseNumber || typeof item.bookName !== 'string') continue;
+    out.push({
+      verseId:
+        typeof item.verseId === 'number' && Number.isFinite(item.verseId)
+          ? item.verseId
+          : verseIdOf(bookId, chapterNumber, verseNumber),
+      bookId,
+      bookName: item.bookName,
+      chapterNumber,
+      verseNumber,
+      label:
+        typeof item.label === 'string' && item.label.trim()
+          ? item.label
+          : `${item.bookName} ${chapterNumber}:${verseNumber}`,
+      createdAt:
+        typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+          ? item.createdAt
+          : Date.now(),
+    });
+  }
+  return out;
+}
+
+function sanitizeHistory(raw: unknown): ReadingHistoryItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ReadingHistoryItem[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const bookId = asPositiveInt(item.bookId, 0);
+    const chapterNumber = asPositiveInt(item.chapterNumber, 0);
+    if (!bookId || !chapterNumber || typeof item.bookName !== 'string') continue;
+    out.push({
+      bookId,
+      bookName: item.bookName,
+      chapterNumber,
+      verseNumber: asPositiveInt(item.verseNumber, 1),
+      visitedAt:
+        typeof item.visitedAt === 'number' && Number.isFinite(item.visitedAt)
+          ? item.visitedAt
+          : Date.now(),
+    });
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
+function sanitizeVisitedMap(raw: unknown): Record<number, number[]> {
+  if (!isRecord(raw)) return {};
+  const out: Record<number, number[]> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const bookId = Number(k);
+    if (!Number.isInteger(bookId) || bookId < 1 || !Array.isArray(v)) continue;
+    const chapters = Array.from(
+      new Set(v.filter((ch): ch is number => typeof ch === 'number' && Number.isInteger(ch) && ch >= 1)),
+    );
+    if (chapters.length > 0) out[bookId] = chapters;
+  }
+  return out;
+}
+
+export function normalizeArchive(raw: unknown): WebUserArchive {
+  if (!isRecord(raw)) return DEFAULT_ARCHIVE;
+  const rawSettings = isRecord(raw.settings) ? raw.settings : {};
+  const rawLastRead = isRecord(rawSettings.lastRead) ? rawSettings.lastRead : {};
+
   // Map legacy CODEX mode seamlessly to crisp native PAGINATED mode
   const readingMode =
     rawSettings.readingMode === 'SCROLL'
@@ -30,26 +229,71 @@ function normalizeArchive(raw: unknown): WebUserArchive {
   return {
     version: 3,
     settings: {
-      ...DEFAULT_SETTINGS,
-      ...rawSettings,
+      theme: pickEnum(rawSettings.theme, VALID_THEMES, DEFAULT_SETTINGS.theme),
+      followSystemTheme:
+        typeof rawSettings.followSystemTheme === 'boolean'
+          ? rawSettings.followSystemTheme
+          : DEFAULT_SETTINGS.followSystemTheme,
+      preferredLightTheme: pickEnum(
+        rawSettings.preferredLightTheme,
+        VALID_THEMES,
+        DEFAULT_SETTINGS.preferredLightTheme,
+      ),
+      preferredDarkTheme: pickEnum(
+        rawSettings.preferredDarkTheme,
+        VALID_THEMES,
+        DEFAULT_SETTINGS.preferredDarkTheme,
+      ),
+      fontChoice: pickEnum(rawSettings.fontChoice, VALID_FONTS, DEFAULT_SETTINGS.fontChoice),
+      fontSizeSp: clampNumber(rawSettings.fontSizeSp, 11, 38, DEFAULT_SETTINGS.fontSizeSp),
+      lineHeightMultiplier: clampNumber(
+        rawSettings.lineHeightMultiplier,
+        1.15,
+        2.25,
+        DEFAULT_SETTINGS.lineHeightMultiplier,
+        2,
+      ),
+      marginScale: clampNumber(rawSettings.marginScale, 0, 2.25, DEFAULT_SETTINGS.marginScale, 2),
+      windowWidthPercent: clampNumber(
+        rawSettings.windowWidthPercent,
+        40,
+        100,
+        DEFAULT_SETTINGS.windowWidthPercent,
+      ),
       readingMode,
-      marginScale:
-        typeof rawSettings.marginScale === 'number' && Number.isFinite(rawSettings.marginScale)
-          ? Math.max(0, Math.min(2.25, Number(rawSettings.marginScale.toFixed(2))))
-          : DEFAULT_SETTINGS.marginScale,
-      windowWidthPercent:
-        typeof rawSettings.windowWidthPercent === 'number' &&
-        Number.isFinite(rawSettings.windowWidthPercent)
-          ? Math.max(40, Math.min(100, Math.round(rawSettings.windowWidthPercent)))
-          : DEFAULT_SETTINGS.windowWidthPercent,
+      redLetterEnabled:
+        typeof rawSettings.redLetterEnabled === 'boolean'
+          ? rawSettings.redLetterEnabled
+          : DEFAULT_SETTINGS.redLetterEnabled,
+      justifyText:
+        typeof rawSettings.justifyText === 'boolean'
+          ? rawSettings.justifyText
+          : DEFAULT_SETTINGS.justifyText,
+      showVerseNumbers:
+        typeof rawSettings.showVerseNumbers === 'boolean'
+          ? rawSettings.showVerseNumbers
+          : DEFAULT_SETTINGS.showVerseNumbers,
+      showSectionHeadings:
+        typeof rawSettings.showSectionHeadings === 'boolean'
+          ? rawSettings.showSectionHeadings
+          : DEFAULT_SETTINGS.showSectionHeadings,
+      lastHighlightStyle: pickEnum(
+        rawSettings.lastHighlightStyle,
+        VALID_HL_STYLES,
+        DEFAULT_SETTINGS.lastHighlightStyle,
+      ),
+      canonOrder: pickEnum(rawSettings.canonOrder, VALID_CANONS, DEFAULT_SETTINGS.canonOrder),
+      copyFormat: pickEnum(rawSettings.copyFormat, VALID_COPY_FORMATS, DEFAULT_SETTINGS.copyFormat),
+      chapterNumeralStyle: pickEnum(
+        rawSettings.chapterNumeralStyle,
+        VALID_CHAPTER_STYLES,
+        DEFAULT_SETTINGS.chapterNumeralStyle,
+      ),
       parallaxEnabled:
         typeof rawSettings.parallaxEnabled === 'boolean'
           ? rawSettings.parallaxEnabled
           : DEFAULT_SETTINGS.parallaxEnabled,
-      codexZoom:
-        typeof rawSettings.codexZoom === 'number' && Number.isFinite(rawSettings.codexZoom)
-          ? Math.max(0.85, Math.min(1.85, rawSettings.codexZoom))
-          : DEFAULT_SETTINGS.codexZoom,
+      codexZoom: clampNumber(rawSettings.codexZoom, 0.85, 1.85, DEFAULT_SETTINGS.codexZoom, 2),
       ambientAtmosphere:
         typeof rawSettings.ambientAtmosphere === 'boolean'
           ? rawSettings.ambientAtmosphere
@@ -75,19 +319,38 @@ function normalizeArchive(raw: unknown): WebUserArchive {
           ? rawSettings.archiveTab
           : 'HIGHLIGHTS',
       lastRead: {
-        ...DEFAULT_SETTINGS.lastRead,
-        ...(rawSettings.lastRead ?? {}),
+        bookId: asPositiveInt(rawLastRead.bookId, DEFAULT_SETTINGS.lastRead.bookId),
+        bookName:
+          typeof rawLastRead.bookName === 'string' && rawLastRead.bookName.trim()
+            ? rawLastRead.bookName
+            : DEFAULT_SETTINGS.lastRead.bookName,
+        chapterNumber: asPositiveInt(
+          rawLastRead.chapterNumber,
+          DEFAULT_SETTINGS.lastRead.chapterNumber,
+        ),
+        verseNumber: asPositiveInt(rawLastRead.verseNumber, DEFAULT_SETTINGS.lastRead.verseNumber),
+        spreadIndex: clampNumber(rawLastRead.spreadIndex, 0, 50_000, 0),
+        portraitSide: rawLastRead.portraitSide === 'right' ? 'right' : 'left',
+        scrollRatio: clampNumber(rawLastRead.scrollRatio, 0, 1, 0, 4),
       },
     },
-    highlights: Array.isArray(obj.highlights) ? obj.highlights : [],
-    notes: Array.isArray(obj.notes) ? obj.notes : [],
-    bookmarks: Array.isArray(obj.bookmarks) ? obj.bookmarks : [],
-    history: Array.isArray(obj.history) ? obj.history : [],
-    visitedChaptersByBook:
-      obj.visitedChaptersByBook && typeof obj.visitedChaptersByBook === 'object'
-        ? obj.visitedChaptersByBook
-        : {},
+    highlights: sanitizeHighlights(raw.highlights),
+    notes: sanitizeNotes(raw.notes),
+    bookmarks: sanitizeBookmarks(raw.bookmarks),
+    history: sanitizeHistory(raw.history),
+    visitedChaptersByBook: sanitizeVisitedMap(raw.visitedChaptersByBook),
   };
+}
+
+function isLikelyArchivePayload(raw: unknown): boolean {
+  if (!isRecord(raw)) return false;
+  return (
+    typeof raw.version === 'number' ||
+    isRecord(raw.settings) ||
+    Array.isArray(raw.highlights) ||
+    Array.isArray(raw.notes) ||
+    Array.isArray(raw.bookmarks)
+  );
 }
 
 function loadArchive(): WebUserArchive {
@@ -110,13 +373,15 @@ function saveArchive(archive: WebUserArchive): void {
 
 export function useUserArchive() {
   const [archive, setArchive] = useState<WebUserArchive>(() => loadArchive());
-  const latestArchiveRef = useRef<WebUserArchive>(archive);
-  latestArchiveRef.current = archive;
+  const archiveRef = useRef<WebUserArchive>(archive);
+  archiveRef.current = archive;
   const lastReadRef = useRef<LastReadPosition>(archive.settings.lastRead);
   const saveTimerRef = useRef<number | null>(null);
+  const skipNextSaveRef = useRef(false);
+  const idCounterRef = useRef(0);
 
   const buildSnapshot = useCallback((): WebUserArchive => {
-    const cur = latestArchiveRef.current;
+    const cur = archiveRef.current;
     return {
       ...cur,
       settings: {
@@ -146,6 +411,10 @@ export function useUserArchive() {
 
   useEffect(() => {
     lastReadRef.current = archive.settings.lastRead;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
     scheduleSave();
   }, [archive, scheduleSave]);
 
@@ -162,55 +431,98 @@ export function useUserArchive() {
     };
   }, [flushSave]);
 
-  const updateSettings = useCallback((updater: (prev: ReaderSettings) => ReaderSettings) => {
-    setArchive((cur) => {
-      const nextSettings = updater({ ...cur.settings, lastRead: lastReadRef.current });
-      lastReadRef.current = nextSettings.lastRead;
-      return {
-        ...cur,
-        settings: nextSettings,
-      };
-    });
-  }, []);
-
-  const recordVisit = useCallback((bookId: number, bookName: string, chapterNumber: number, verseNumber = 1) => {
-    lastReadRef.current = {
-      bookId,
-      bookName,
-      chapterNumber,
-      verseNumber,
-      spreadIndex: 0,
-      portraitSide: 'left',
-      scrollRatio: 0,
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        const next = normalizeArchive(JSON.parse(e.newValue));
+        if (saveTimerRef.current != null) {
+          window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+        }
+        skipNextSaveRef.current = true;
+        archiveRef.current = next;
+        lastReadRef.current = next.settings.lastRead;
+        setArchive(next);
+      } catch {
+        // ignore malformed storage sync
+      }
     };
-    setArchive((cur) => {
-      const existing = cur.visitedChaptersByBook[bookId] ?? [];
-      const nextVisited = existing.includes(chapterNumber) ? existing : [...existing, chapterNumber];
-      const nextHistory = [
-        {
-          bookId,
-          bookName,
-          chapterNumber,
-          verseNumber,
-          visitedAt: Date.now(),
-        },
-        ...cur.history.filter((h) => !(h.bookId === bookId && h.chapterNumber === chapterNumber)),
-      ].slice(0, 40);
-
-      return {
-        ...cur,
-        settings: {
-          ...cur.settings,
-          lastRead: lastReadRef.current,
-        },
-        history: nextHistory,
-        visitedChaptersByBook: {
-          ...cur.visitedChaptersByBook,
-          [bookId]: nextVisited,
-        },
-      };
-    });
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
+
+  const commitArchive = useCallback((updater: (cur: WebUserArchive) => WebUserArchive) => {
+    const next = updater(archiveRef.current);
+    archiveRef.current = next;
+    setArchive(next);
+  }, []);
+
+  const updateSettings = useCallback(
+    (updater: (prev: ReaderSettings) => ReaderSettings) => {
+      commitArchive((cur) => {
+        const nextSettings = updater({ ...cur.settings, lastRead: lastReadRef.current });
+        lastReadRef.current = nextSettings.lastRead;
+        return {
+          ...cur,
+          settings: nextSettings,
+        };
+      });
+    },
+    [commitArchive],
+  );
+
+  const recordVisit = useCallback(
+    (
+      bookId: number,
+      bookName: string,
+      chapterNumber: number,
+      verseNumber = 1,
+      preservePosition = false,
+    ) => {
+      const prevPos = lastReadRef.current;
+      const nextLastRead: LastReadPosition = {
+        bookId,
+        bookName,
+        chapterNumber,
+        verseNumber,
+        spreadIndex: preservePosition ? (prevPos.spreadIndex ?? 0) : 0,
+        portraitSide: preservePosition ? (prevPos.portraitSide ?? 'left') : 'left',
+        scrollRatio: preservePosition ? (prevPos.scrollRatio ?? 0) : 0,
+      };
+      lastReadRef.current = nextLastRead;
+      commitArchive((cur) => {
+        const existing = cur.visitedChaptersByBook[bookId] ?? [];
+        const nextVisited = existing.includes(chapterNumber)
+          ? existing
+          : [...existing, chapterNumber];
+        const nextHistory = [
+          {
+            bookId,
+            bookName,
+            chapterNumber,
+            verseNumber,
+            visitedAt: Date.now(),
+          },
+          ...cur.history.filter((h) => !(h.bookId === bookId && h.chapterNumber === chapterNumber)),
+        ].slice(0, 40);
+
+        return {
+          ...cur,
+          settings: {
+            ...cur.settings,
+            lastRead: nextLastRead,
+          },
+          history: nextHistory,
+          visitedChaptersByBook: {
+            ...cur.visitedChaptersByBook,
+            [bookId]: nextVisited,
+          },
+        };
+      });
+    },
+    [commitArchive],
+  );
 
   const updateReadingPosition = useCallback(
     (patch: Partial<LastReadPosition>) => {
@@ -237,121 +549,145 @@ export function useUserArchive() {
       exactQuote: string;
       existingHighlightId?: number;
     }): HighlightItem | null => {
-      let removed: HighlightItem | null = null;
-      setArchive((cur) => {
-        const existing =
-          (params.existingHighlightId != null
-            ? cur.highlights.find((h) => h.id === params.existingHighlightId)
-            : undefined) ??
-          cur.highlights.find(
-            (h) =>
-              h.bookId === params.bookId &&
-              h.chapterNumber === params.chapterNumber &&
-              h.verseNumber === params.startVerse &&
-              h.endVerse === params.endVerse &&
-              h.startWordIdx === params.startWordIdx &&
-              h.endWordIdx === params.endWordIdx,
-          );
+      const cur = archiveRef.current;
+      const existing =
+        (params.existingHighlightId != null
+          ? cur.highlights.find((h) => h.id === params.existingHighlightId)
+          : undefined) ??
+        cur.highlights.find(
+          (h) =>
+            h.bookId === params.bookId &&
+            h.chapterNumber === params.chapterNumber &&
+            h.verseNumber === params.startVerse &&
+            h.endVerse === params.endVerse &&
+            h.startWordIdx === params.startWordIdx &&
+            h.endWordIdx === params.endWordIdx,
+        );
 
-        if (existing && existing.colorKey === params.colorKey && existing.styleKey === params.styleKey) {
-          removed = existing;
-          return {
-            ...cur,
-            highlights: cur.highlights.filter((h) => h.id !== existing.id),
-          };
-        }
+      if (existing && existing.colorKey === params.colorKey && existing.styleKey === params.styleKey) {
+        commitArchive((prev) => ({
+          ...prev,
+          highlights: prev.highlights.filter((h) => h.id !== existing.id),
+        }));
+        return existing;
+      }
 
-        const next: HighlightItem = {
-          id: existing?.id ?? Date.now(),
-          verseId: verseIdOf(params.bookId, params.chapterNumber, params.startVerse),
-          bookId: params.bookId,
-          bookName: params.bookName,
-          chapterNumber: params.chapterNumber,
-          verseNumber: params.startVerse,
-          endVerse: params.endVerse,
-          startWordIdx: params.startWordIdx,
-          endWordIdx: params.endWordIdx,
-          colorKey: params.colorKey,
-          styleKey: params.styleKey,
-          snippet: params.exactQuote.slice(0, 260),
-          createdAt: existing?.createdAt ?? Date.now(),
-        };
+      const uniqueId = Date.now() * 1000 + (++idCounterRef.current % 1000);
+      const next: HighlightItem = {
+        id: existing?.id ?? uniqueId,
+        verseId: verseIdOf(params.bookId, params.chapterNumber, params.startVerse),
+        bookId: params.bookId,
+        bookName: params.bookName,
+        chapterNumber: params.chapterNumber,
+        verseNumber: params.startVerse,
+        endVerse: params.endVerse,
+        startWordIdx: params.startWordIdx,
+        endWordIdx: params.endWordIdx,
+        colorKey: params.colorKey,
+        styleKey: params.styleKey,
+        snippet: params.exactQuote.slice(0, 260),
+        createdAt: existing?.createdAt ?? Date.now(),
+      };
 
+      commitArchive((prev) => {
         const remaining = existing
-          ? cur.highlights.filter((h) => h.id !== existing.id)
-          : cur.highlights;
-        return { ...cur, highlights: [...remaining, next] };
+          ? prev.highlights.filter((h) => h.id !== existing.id)
+          : prev.highlights;
+        return { ...prev, highlights: [...remaining, next] };
       });
-      return removed;
+      return null;
     },
-    [],
+    [commitArchive],
   );
 
-  const removeHighlight = useCallback((id: number): HighlightItem | null => {
-    let removed: HighlightItem | null = null;
-    setArchive((cur) => {
-      removed = cur.highlights.find((h) => h.id === id) ?? null;
-      if (!removed) return cur;
-      return { ...cur, highlights: cur.highlights.filter((h) => h.id !== id) };
-    });
-    return removed;
-  }, []);
+  const removeHighlight = useCallback(
+    (id: number): HighlightItem | null => {
+      const removed = archiveRef.current.highlights.find((h) => h.id === id) ?? null;
+      if (!removed) return null;
+      commitArchive((cur) => ({
+        ...cur,
+        highlights: cur.highlights.filter((h) => h.id !== id),
+      }));
+      return removed;
+    },
+    [commitArchive],
+  );
 
-  const restoreHighlight = useCallback((item: HighlightItem) => {
-    setArchive((cur) => ({
-      ...cur,
-      highlights: [...cur.highlights.filter((h) => h.id !== item.id), item],
-    }));
-  }, []);
+  const restoreHighlight = useCallback(
+    (item: HighlightItem) => {
+      commitArchive((cur) => ({
+        ...cur,
+        highlights: [...cur.highlights.filter((h) => h.id !== item.id), item],
+      }));
+    },
+    [commitArchive],
+  );
 
   const saveNote = useCallback(
-    (bookId: number, bookName: string, chapterNumber: number, verseNumber: number, body: string): MarginNoteItem | null => {
+    (
+      bookId: number,
+      bookName: string,
+      chapterNumber: number,
+      verseNumber: number,
+      body: string,
+    ): MarginNoteItem | null => {
       const vid = verseIdOf(bookId, chapterNumber, verseNumber);
       const trimmed = body.trim();
-      let removed: MarginNoteItem | null = null;
-      setArchive((cur) => {
-        const existing = cur.notes.find((n) => n.verseId === vid) ?? null;
-        if (!trimmed) {
-          removed = existing;
-          return { ...cur, notes: cur.notes.filter((n) => n.verseId !== vid) };
+      const existing = archiveRef.current.notes.find((n) => n.verseId === vid) ?? null;
+      if (!trimmed) {
+        if (existing) {
+          commitArchive((cur) => ({
+            ...cur,
+            notes: cur.notes.filter((n) => n.verseId !== vid),
+          }));
         }
-        const next: MarginNoteItem = {
-          verseId: vid,
-          bookId,
-          bookName,
-          chapterNumber,
-          verseNumber,
-          body: trimmed,
-          updatedAt: Date.now(),
-        };
-        return { ...cur, notes: [...cur.notes.filter((n) => n.verseId !== vid), next] };
-      });
-      return removed;
+        return existing;
+      }
+      const next: MarginNoteItem = {
+        verseId: vid,
+        bookId,
+        bookName,
+        chapterNumber,
+        verseNumber,
+        body: trimmed,
+        updatedAt: Date.now(),
+      };
+      commitArchive((cur) => ({
+        ...cur,
+        notes: [...cur.notes.filter((n) => n.verseId !== vid), next],
+      }));
+      return null;
     },
-    [],
+    [commitArchive],
   );
 
-  const removeNote = useCallback((verseId: number): MarginNoteItem | null => {
-    let removed: MarginNoteItem | null = null;
-    setArchive((cur) => {
-      removed = cur.notes.find((n) => n.verseId === verseId) ?? null;
-      if (!removed) return cur;
-      return { ...cur, notes: cur.notes.filter((n) => n.verseId !== verseId) };
-    });
-    return removed;
-  }, []);
+  const removeNote = useCallback(
+    (verseId: number): MarginNoteItem | null => {
+      const removed = archiveRef.current.notes.find((n) => n.verseId === verseId) ?? null;
+      if (!removed) return null;
+      commitArchive((cur) => ({
+        ...cur,
+        notes: cur.notes.filter((n) => n.verseId !== verseId),
+      }));
+      return removed;
+    },
+    [commitArchive],
+  );
 
-  const restoreNote = useCallback((item: MarginNoteItem) => {
-    setArchive((cur) => ({
-      ...cur,
-      notes: [...cur.notes.filter((n) => n.verseId !== item.verseId), item],
-    }));
-  }, []);
+  const restoreNote = useCallback(
+    (item: MarginNoteItem) => {
+      commitArchive((cur) => ({
+        ...cur,
+        notes: [...cur.notes.filter((n) => n.verseId !== item.verseId), item],
+      }));
+    },
+    [commitArchive],
+  );
 
   const toggleBookmark = useCallback(
     (bookId: number, bookName: string, chapterNumber: number, verseNumber: number) => {
       const vid = verseIdOf(bookId, chapterNumber, verseNumber);
-      setArchive((cur) => {
+      commitArchive((cur) => {
         const exists = cur.bookmarks.some((b) => b.verseId === vid);
         if (exists) {
           return { ...cur, bookmarks: cur.bookmarks.filter((b) => b.verseId !== vid) };
@@ -373,37 +709,50 @@ export function useUserArchive() {
         };
       });
     },
-    [],
+    [commitArchive],
   );
 
-  const removeBookmark = useCallback((verseId: number): BookmarkItem | null => {
-    let removed: BookmarkItem | null = null;
-    setArchive((cur) => {
-      removed = cur.bookmarks.find((b) => b.verseId === verseId) ?? null;
-      if (!removed) return cur;
-      return { ...cur, bookmarks: cur.bookmarks.filter((b) => b.verseId !== verseId) };
-    });
-    return removed;
-  }, []);
+  const removeBookmark = useCallback(
+    (verseId: number): BookmarkItem | null => {
+      const removed = archiveRef.current.bookmarks.find((b) => b.verseId === verseId) ?? null;
+      if (!removed) return null;
+      commitArchive((cur) => ({
+        ...cur,
+        bookmarks: cur.bookmarks.filter((b) => b.verseId !== verseId),
+      }));
+      return removed;
+    },
+    [commitArchive],
+  );
 
-  const restoreBookmark = useCallback((item: BookmarkItem) => {
-    setArchive((cur) => ({
-      ...cur,
-      bookmarks: [...cur.bookmarks.filter((b) => b.verseId !== item.verseId), item],
-    }));
-  }, []);
+  const restoreBookmark = useCallback(
+    (item: BookmarkItem) => {
+      commitArchive((cur) => ({
+        ...cur,
+        bookmarks: [...cur.bookmarks.filter((b) => b.verseId !== item.verseId), item],
+      }));
+    },
+    [commitArchive],
+  );
 
   const exportJson = useCallback(() => JSON.stringify(buildSnapshot(), null, 2), [buildSnapshot]);
 
-  const importJson = useCallback((raw: string): boolean => {
-    try {
-      const parsed = normalizeArchive(JSON.parse(raw));
-      setArchive(parsed);
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
+  const importJson = useCallback(
+    (raw: string): boolean => {
+      try {
+        const rawParsed: unknown = JSON.parse(raw);
+        if (!isLikelyArchivePayload(rawParsed)) return false;
+        const parsed = normalizeArchive(rawParsed);
+        archiveRef.current = parsed;
+        lastReadRef.current = parsed.settings.lastRead;
+        setArchive(parsed);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [],
+  );
 
   const exportMarkdown = useCallback(() => {
     const lines: string[] = ['# BSBApp Study Archive', ''];

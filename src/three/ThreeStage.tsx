@@ -26,16 +26,23 @@ export function ThreeStage({
   const bgContainerRef = useRef<HTMLDivElement | null>(null);
   const fxContainerRef = useRef<HTMLDivElement | null>(null);
   const stageInstanceRef = useRef<AmbientStage | null>(null);
+  const initialConfigRef = useRef({
+    palette,
+    atmosphereEnabled,
+    animationsEnabled,
+    parallaxEnabled,
+  });
 
   useEffect(() => {
     const bgEl = bgContainerRef.current;
     const fxEl = fxContainerRef.current;
     if (!bgEl || !fxEl) return;
 
-    const stage = new AmbientStage(bgEl, fxEl, palette, {
-      atmosphereEnabled,
-      animationsEnabled,
-      parallaxEnabled,
+    const init = initialConfigRef.current;
+    const stage = new AmbientStage(bgEl, fxEl, init.palette, {
+      atmosphereEnabled: init.atmosphereEnabled,
+      animationsEnabled: init.animationsEnabled,
+      parallaxEnabled: init.parallaxEnabled,
     });
     stageInstanceRef.current = stage;
 
@@ -52,9 +59,7 @@ export function ThreeStage({
       stage.dispose();
       stageInstanceRef.current = null;
     };
-    // Initialize WebGL context once
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [stageRef]);
 
   useEffect(() => {
     stageInstanceRef.current?.applyPalette(palette);

@@ -19,8 +19,7 @@ import {
 } from './models';
 import { buildWordAnchor, tokenizeWords } from './wordAnchor';
 
-const REF_REGEX = /^([1-3]?\s*[A-Za-z. ]+?)\s+(\d+)(?:[:.](\d+))?$/;
-const TERM_REGEX = /"([^"]+)"|(\S+)/g;
+const REF_PATTERN = /^([1-3]?\s*[A-Za-z. ]+?)\s+(\d+)(?:[:.](\d+))?$/;
 
 const BOOK_ALIASES: Record<string, string> = {
   gn: 'GEN', gen: 'GEN', ex: 'EXO', lv: 'LEV', nm: 'NUM', dt: 'DEU',
@@ -40,9 +39,9 @@ function normalizePunctuation(input: string): string {
 
 function extractSearchTerms(normalized: string): string[] {
   const out: string[] = [];
-  TERM_REGEX.lastIndex = 0;
+  const regex = /"([^"]+)"|(\S+)/g;
   let m: RegExpExecArray | null;
-  while ((m = TERM_REGEX.exec(normalized)) !== null) {
+  while ((m = regex.exec(normalized)) !== null) {
     const phrase = (m[1] ?? '').trim();
     const word = (m[2] ?? '').trim().replace(/\*$/, '');
     if (phrase) out.push(phrase);
@@ -204,7 +203,11 @@ function createBookContent(bundle: BookBundle): BookContent {
       if (tokens.length === 0) continue;
       const s = v === startVerse ? Math.max(0, Math.min(startWordIdx, tokens.length - 1)) : 0;
       const e = v === endVerse ? Math.max(s, Math.min(endWordIdx, tokens.length - 1)) : tokens.length - 1;
-      parts.push(vText.slice(tokens[s].startChar, tokens[e].endChar));
+      const sTok = tokens[s];
+      const eTok = tokens[e];
+      if (sTok && eTok) {
+        parts.push(vText.slice(sTok.startChar, eTok.endChar));
+      }
     }
     return parts.join(' ');
   };
@@ -235,55 +238,92 @@ function createBookContent(bundle: BookBundle): BookContent {
 
 class BibleRepository {
   private booksCache: BookEntity[] | null = null;
+  private booksInFlight: Promise<BookEntity[]> | null = null;
   private bookContentCache = new Map<number, BookContent>();
+  private bookContentInFlight = new Map<number, Promise<BookContent>>();
   private searchCorpusCache: SearchVerseRow[] | null = null;
+  private searchCorpusInFlight: Promise<SearchVerseRow[]> | null = null;
 
   async getBooks(order: CanonOrder = 'PROTESTANT'): Promise<BookEntity[]> {
     if (!this.booksCache) {
-      const res = await fetch('./bible/books.json');
-      if (!res.ok) throw new Error(`Failed to load books.json (${res.status})`);
-      const parsed = (await res.json()) as BookEntity[];
-      this.booksCache = parsed;
+      if (!this.booksInFlight) {
+        this.booksInFlight = (async () => {
+          const res = await fetch('./bible/books.json');
+          if (!res.ok) throw new Error(`Failed to load books.json (${res.status})`);
+          const parsed = (await res.json()) as BookEntity[];
+          this.booksCache = parsed;
+          return parsed;
+        })().finally(() => {
+          this.booksInFlight = null;
+        });
+      }
+      await this.booksInFlight;
     }
+    const base = this.booksCache ?? [];
     if (order === 'TANAKH') {
-      return [...this.booksCache].sort((a, b) => a.tanakhOrder - b.tanakhOrder);
+      return [...base].sort((a, b) => a.tanakhOrder - b.tanakhOrder);
     }
-    return this.booksCache;
+    return base;
   }
 
   async getBookContent(bookId: number): Promise<BookContent> {
     const cached = this.bookContentCache.get(bookId);
     if (cached) return cached;
-    const res = await fetch(`./bible/books/${bookId}.json`);
-    if (!res.ok) throw new Error(`Failed to load book ${bookId} (${res.status})`);
-    const bundle = (await res.json()) as BookBundle;
-    const content = createBookContent(bundle);
-    this.bookContentCache.set(bookId, content);
-    return content;
+
+    const existing = this.bookContentInFlight.get(bookId);
+    if (existing) return existing;
+
+    const promise = (async () => {
+      const res = await fetch(`./bible/books/${bookId}.json`);
+      if (!res.ok) throw new Error(`Failed to load book ${bookId} (${res.status})`);
+      const bundle = (await res.json()) as BookBundle;
+      const content = createBookContent(bundle);
+      this.bookContentCache.set(bookId, content);
+      return content;
+    })().finally(() => {
+      this.bookContentInFlight.delete(bookId);
+    });
+
+    this.bookContentInFlight.set(bookId, promise);
+    return promise;
   }
 
   async getCrossRefPreviews(crossRefs: CrossRefEntity[], maxVersesPerRef = 4): Promise<CrossRefPreview[]> {
     if (crossRefs.length === 0) return [];
     const books = await this.getBooks();
-    const map = new Map(books.map((b) => [b.id, b]));
+    const bookMap = new Map(books.map((b) => [b.id, b]));
+
+    const validRefs = crossRefs.filter(
+      (xr): xr is CrossRefEntity & { targetBookId: number; targetStartChapter: number } =>
+        xr.targetBookId != null && xr.targetStartChapter != null && bookMap.has(xr.targetBookId),
+    );
+    const uniqueBookIds = Array.from(new Set(validRefs.map((xr) => xr.targetBookId)));
+    const loadedTargets = new Map<number, BookContent>();
+    await Promise.all(
+      uniqueBookIds.map(async (id) => {
+        try {
+          loadedTargets.set(id, await this.getBookContent(id));
+        } catch {
+          // Leave missing if offline and uncached
+        }
+      }),
+    );
+
     const results: CrossRefPreview[] = [];
-    for (const xref of crossRefs) {
-      if (xref.targetBookId == null || xref.targetStartChapter == null) continue;
-      const book = map.get(xref.targetBookId);
+    for (const xref of validRefs) {
+      const book = bookMap.get(xref.targetBookId);
       if (!book) continue;
       const startV = xref.targetStartVerse ?? 1;
       const endV = Math.min(xref.targetEndVerse ?? startV, startV + maxVersesPerRef - 1);
+      const target = loadedTargets.get(xref.targetBookId);
       let previewText = '';
-      try {
-        const target = await this.getBookContent(xref.targetBookId);
+      if (target) {
         const pieces: string[] = [];
         for (let v = startV; v <= endV; v++) {
           const t = target.verseText(xref.targetStartChapter, v);
           if (t) pieces.push(endV > startV ? `${v} ${t}` : t);
         }
         previewText = pieces.join(' ');
-      } catch {
-        previewText = '';
       }
       results.push({ crossRef: xref, targetBookName: book.name, previewText });
     }
@@ -307,30 +347,38 @@ class BibleRepository {
 
   private async getSearchCorpus(): Promise<SearchVerseRow[]> {
     if (this.searchCorpusCache) return this.searchCorpusCache;
-    const res = await fetch('./bible/search_verses.tsv');
-    if (!res.ok) throw new Error(`Failed to load search corpus (${res.status})`);
-    const raw = await res.text();
-    const lines = raw.split('\n');
-    const rows: SearchVerseRow[] = [];
-    for (const line of lines) {
-      if (!line) continue;
-      const parts = line.split('\t');
-      if (parts.length < 5) continue;
-      const bookId = Number(parts[0]);
-      const chapter = Number(parts[1]);
-      const verse = Number(parts[2]);
-      const firstBlockId = Number(parts[3]);
-      if (Number.isNaN(bookId)) continue;
-      rows.push({
-        bookId,
-        chapter,
-        verse,
-        firstBlockId,
-        text: parts.slice(4).join('\t').replace(/\r$/, ''),
-      });
-    }
-    this.searchCorpusCache = rows;
-    return rows;
+    if (this.searchCorpusInFlight) return this.searchCorpusInFlight;
+
+    this.searchCorpusInFlight = (async () => {
+      const res = await fetch('./bible/search_verses.tsv');
+      if (!res.ok) throw new Error(`Failed to load search corpus (${res.status})`);
+      const raw = await res.text();
+      const lines = raw.split('\n');
+      const rows: SearchVerseRow[] = [];
+      for (const line of lines) {
+        if (!line) continue;
+        const parts = line.split('\t');
+        if (parts.length < 5) continue;
+        const bookId = Number(parts[0]);
+        const chapter = Number(parts[1]);
+        const verse = Number(parts[2]);
+        const firstBlockId = Number(parts[3]);
+        if (Number.isNaN(bookId) || Number.isNaN(chapter) || Number.isNaN(verse)) continue;
+        rows.push({
+          bookId,
+          chapter,
+          verse,
+          firstBlockId,
+          text: parts.slice(4).join('\t').replace(/\r$/, ''),
+        });
+      }
+      this.searchCorpusCache = rows;
+      return rows;
+    })().finally(() => {
+      this.searchCorpusInFlight = null;
+    });
+
+    return this.searchCorpusInFlight;
   }
 
   async searchDetailed(
@@ -367,7 +415,8 @@ class BibleRepository {
         if (options.caseSensitiveLord && rawTerm === 'LORD') {
           return /\bLORD\b/.test(normRaw);
         }
-        return normLower.includes(lowerTerms[idx]);
+        const term = lowerTerms[idx];
+        return term != null && normLower.includes(term);
       });
       if (matched) {
         results.push({
@@ -403,8 +452,8 @@ class BibleRepository {
     const trimmed = input.trim();
     if (!trimmed) return null;
     const books = await this.getBooks();
-    const match = REF_REGEX.exec(trimmed);
-    if (!match) return null;
+    const match = REF_PATTERN.exec(trimmed);
+    if (!match || !match[1]) return null;
 
     const bookPart = match[1].trim().toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ');
     const chapter = Number(match[2]) || 1;

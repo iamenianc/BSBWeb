@@ -113,6 +113,8 @@ export function App() {
   const [chapterEnterDir, setChapterEnterDir] = useState<1 | -1 | 0>(0);
   const [chapterAnimNonce, setChapterAnimNonce] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [startupRetryNonce, setStartupRetryNonce] = useState(0);
   const [backStack, setBackStack] = useState<JumpReturnPoint[]>([]);
   const [backMenuOpen, setBackMenuOpen] = useState(false);
   const [omittedNotice, setOmittedNotice] = useState<{
@@ -127,6 +129,10 @@ export function App() {
   const loadingBookIdsRef = useRef<Set<number>>(new Set());
   const loadedBooksRef = useRef<BookContent[]>([]);
   loadedBooksRef.current = loadedBooks;
+  const initialStartupSettingsRef = useRef({
+    canonOrder: settings.canonOrder,
+    lastRead: settings.lastRead,
+  });
 
   // Native dialogs
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -189,9 +195,9 @@ export function App() {
 
   const handleStepFontSize = useCallback(
     (nextSize: number, silent = false) => {
-      const clamped = Math.max(14, Math.min(30, Math.round(nextSize)));
+      const clamped = Math.max(11, Math.min(38, Math.round(nextSize)));
       updateSettings((s) => (s.fontSizeSp === clamped ? s : { ...s, fontSizeSp: clamped }));
-      if (!silent) setToast(`Type size ${clamped}px`);
+      if (!silent) setToast(`Type size ${clamped} sp`);
     },
     [updateSettings],
   );
@@ -199,9 +205,14 @@ export function App() {
   // Load books list when canon order changes
   useEffect(() => {
     let cancelled = false;
-    bibleRepo.getBooks(settings.canonOrder).then((list) => {
-      if (!cancelled) setBooks(list);
-    });
+    bibleRepo
+      .getBooks(settings.canonOrder)
+      .then((list) => {
+        if (!cancelled) setBooks(list);
+      })
+      .catch(() => {
+        // Handled by initial startup error UI if no books loaded
+      });
     return () => {
       cancelled = true;
     };
@@ -210,16 +221,18 @@ export function App() {
   // Initial startup (check URL hash #JHN/3/16 or persisted lastRead)
   useEffect(() => {
     let cancelled = false;
+    const { canonOrder, lastRead } = initialStartupSettingsRef.current;
     (async () => {
       setLoading(true);
+      setLoadError(null);
       try {
-        const allBooks = await bibleRepo.getBooks(settings.canonOrder);
+        const allBooks = await bibleRepo.getBooks(canonOrder);
         if (cancelled) return;
         setBooks(allBooks);
 
-        let startBookId = settings.lastRead.bookId;
-        let startChapter = settings.lastRead.chapterNumber;
-        let startVerse: number | null = settings.lastRead.verseNumber;
+        let startBookId = lastRead.bookId;
+        let startChapter = lastRead.chapterNumber;
+        let startVerse: number | null = lastRead.verseNumber;
 
         const hash = window.location.hash.replace(/^#/, '').trim();
         if (hash) {
@@ -260,6 +273,10 @@ export function App() {
         setLoadedBooks([loaded]);
         setCurrentChapter(clampedCh);
         setTargetVerse(resolvedVerse);
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : 'Unable to load Berean Standard Bible.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -267,9 +284,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-    // Run once at startup
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [startupRetryNonce]);
 
   // Sync document title & URL hash
   useEffect(() => {
@@ -306,24 +321,34 @@ export function App() {
       setActiveSelection(null);
       setPickerOpen(false);
       setBackMenuOpen(false);
+      setChromeRevealed(false);
 
-      const loaded =
-        loadedBooksRef.current.find((b) => b.book.id === bookId) ??
-        (bookContent?.book.id === bookId ? bookContent : await bibleRepo.getBookContent(bookId));
+      let loaded: BookContent;
+      try {
+        loaded =
+          loadedBooksRef.current.find((b) => b.book.id === bookId) ??
+          (bookContent?.book.id === bookId ? bookContent : await bibleRepo.getBookContent(bookId));
+      } catch {
+        if (reqId === navReqIdRef.current) {
+          setToast('Could not load passage offline');
+        }
+        return;
+      }
       if (reqId !== navReqIdRef.current) return;
 
       const clampedCh = Math.max(1, Math.min(chapter, loaded.book.chapterCount));
       let resolvedVerse = verse ?? null;
 
       if (resolvedVerse != null) {
-        const omitted = loaded.omittedByVerse.get(verseKey(clampedCh, resolvedVerse));
+        const reqVerse = resolvedVerse;
+        const omitted = loaded.omittedByVerse.get(verseKey(clampedCh, reqVerse));
         if (omitted) {
           setOmittedNotice({
-            key: `${loaded.book.id}:${clampedCh}:${verse}:${Date.now()}`,
+            key: `${loaded.book.id}:${clampedCh}:${reqVerse}:${Date.now()}`,
             bookId: loaded.book.id,
             chapterNumber: clampedCh,
             anchorVerse: omitted.anchorVerse,
-            requestedVerse: verse!,
+            requestedVerse: reqVerse,
             omitted,
           });
           resolvedVerse = omitted.anchorVerse;
@@ -423,6 +448,7 @@ export function App() {
     if (tailIdx < 0 || tailIdx + 1 >= books.length) return;
     const nextMeta = books[tailIdx + 1];
     if (
+      !nextMeta ||
       currentList.some((b) => b.book.id === nextMeta.id) ||
       loadingBookIdsRef.current.has(nextMeta.id)
     ) {
@@ -438,6 +464,9 @@ export function App() {
           return appended.length > 3 ? appended.slice(appended.length - 3) : appended;
         });
       })
+      .catch(() => {
+        // Ignore offline prefetch failures
+      })
       .finally(() => {
         loadingBookIdsRef.current.delete(nextMeta.id);
       });
@@ -452,6 +481,7 @@ export function App() {
     if (headIdx <= 0) return;
     const prevMeta = books[headIdx - 1];
     if (
+      !prevMeta ||
       currentList.some((b) => b.book.id === prevMeta.id) ||
       loadingBookIdsRef.current.has(prevMeta.id)
     ) {
@@ -466,6 +496,9 @@ export function App() {
           const prepended = [prevContent, ...prev];
           return prepended.length > 3 ? prepended.slice(0, 3) : prepended;
         });
+      })
+      .catch(() => {
+        // Ignore offline prefetch failures
       })
       .finally(() => {
         loadingBookIdsRef.current.delete(prevMeta.id);
@@ -482,11 +515,11 @@ export function App() {
       setCurrentChapter(ch);
       const bName = targetBook?.book.name ?? curBook?.book.name ?? '';
       if (bName) {
-        recordVisit(bId, bName, ch, 1);
+        recordVisit(bId, bName, ch, 1, true);
       }
       updateReadingPosition({
         bookId: bId,
-        bookName: bName || undefined,
+        ...(bName ? { bookName: bName } : {}),
         chapterNumber: ch,
         scrollRatio: ratio,
       });
@@ -498,11 +531,11 @@ export function App() {
     (delta: 1 | -1, edge?: 'start' | 'end') => {
       if (!bookContent) return;
       const idx = books.findIndex((b) => b.id === bookContent.book.id);
-      if (delta > 0 && idx >= 0 && idx + 1 < books.length) {
-        navigateTo(books[idx + 1].id, 1, undefined, false, edge ?? 'start', 1);
-      } else if (delta < 0 && idx > 0) {
-        const prev = books[idx - 1];
-        navigateTo(prev.id, 1, undefined, false, edge ?? 'end', -1);
+      const nextBook = delta > 0 ? books[idx + 1] : books[idx - 1];
+      if (delta > 0 && idx >= 0 && nextBook) {
+        void navigateTo(nextBook.id, 1, undefined, false, edge ?? 'start', 1);
+      } else if (delta < 0 && idx > 0 && nextBook) {
+        void navigateTo(nextBook.id, 1, undefined, false, edge ?? 'end', -1);
       }
     },
     [bookContent, books, navigateTo],
@@ -514,15 +547,15 @@ export function App() {
       const targetEdge = edge ?? (delta < 0 && settings.readingMode === 'PAGINATED' ? 'end' : 'start');
       const nextCh = currentChapter + delta;
       if (nextCh >= 1 && nextCh <= bookContent.book.chapterCount) {
-        navigateTo(bookContent.book.id, nextCh, undefined, false, targetEdge, delta);
+        void navigateTo(bookContent.book.id, nextCh, undefined, false, targetEdge, delta);
         return;
       }
       const idx = books.findIndex((b) => b.id === bookContent.book.id);
-      if (delta > 0 && idx >= 0 && idx + 1 < books.length) {
-        navigateTo(books[idx + 1].id, 1, undefined, false, 'start', 1);
-      } else if (delta < 0 && idx > 0) {
-        const prev = books[idx - 1];
-        navigateTo(prev.id, prev.chapterCount, undefined, false, targetEdge, -1);
+      const nextBook = delta > 0 ? books[idx + 1] : books[idx - 1];
+      if (delta > 0 && idx >= 0 && nextBook) {
+        void navigateTo(nextBook.id, 1, undefined, false, 'start', 1);
+      } else if (delta < 0 && idx > 0 && nextBook) {
+        void navigateTo(nextBook.id, nextBook.chapterCount, undefined, false, targetEdge, -1);
       }
     },
     [bookContent, currentChapter, books, settings.readingMode, navigateTo],
@@ -530,10 +563,7 @@ export function App() {
 
   const handlePersistPosition = useCallback(
     (pageIndex: number, scrollRatio: number) => {
-      updateReadingPosition({
-        spreadIndex: pageIndex,
-        scrollRatio,
-      });
+      updateReadingPosition({ spreadIndex: pageIndex, scrollRatio });
     },
     [updateReadingPosition],
   );
@@ -892,7 +922,10 @@ export function App() {
             {bookContent && <span className="passage-trigger__chapter">{currentChapter}</span>}
           </button>
 
-          {backStack.length > 0 && (
+          {(() => {
+            const latestReturn = backStack[backStack.length - 1];
+            if (!latestReturn) return null;
+            return (
             <div className="backstack-wrap">
               <button
                 type="button"
@@ -902,7 +935,7 @@ export function App() {
                 onClick={() => setBackMenuOpen((v) => !v)}
               >
                 <IconReturn size={14} />
-                <span>{backStack[backStack.length - 1].label}</span>
+                <span>{latestReturn.label}</span>
                 {backStack.length > 1 && (
                   <span className="backstack-count">{backStack.length}</span>
                 )}
@@ -946,7 +979,8 @@ export function App() {
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
         </div>
 
         <div className="top-bar__right">
@@ -1044,6 +1078,34 @@ export function App() {
       <main id="main-content" className="stage-main" tabIndex={-1}>
         {loading && <div className="loading-banner">Opening Berean Standard Bible…</div>}
 
+        {!loading && loadError && !bookContent && (
+          <div className="loading-banner" role="alert">
+            <div style={{ textAlign: 'center', maxWidth: 420, padding: '0 20px' }}>
+              <p style={{ margin: '0 0 12px', textTransform: 'none', letterSpacing: '0.02em' }}>
+                Could not open Berean Standard Bible.
+              </p>
+              <p
+                style={{
+                  margin: '0 0 16px',
+                  fontSize: 12,
+                  opacity: 0.75,
+                  textTransform: 'none',
+                  letterSpacing: 'normal',
+                }}
+              >
+                {loadError}
+              </p>
+              <button
+                type="button"
+                className="editorial-btn editorial-btn--primary"
+                onClick={() => setStartupRetryNonce((n) => n + 1)}
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        )}
+
         {!loading && bookContent && (
           <ScrollReader
             books={books}
@@ -1111,10 +1173,14 @@ export function App() {
         onChangeCanonOrder={(order) => updateSettings((s) => ({ ...s, canonOrder: order }))}
         onSelectPassage={(bId, ch, v) => navigateTo(bId, ch, v, true)}
         onQuickJump={async (q) => {
-          const parsed = await bibleRepo.parseReference(q);
-          if (parsed) {
-            navigateTo(parsed.book.id, parsed.chapter, parsed.verse, true);
-          } else {
+          try {
+            const parsed = await bibleRepo.parseReference(q);
+            if (parsed) {
+              void navigateTo(parsed.book.id, parsed.chapter, parsed.verse, true);
+            } else {
+              setToast(`Could not parse reference “${q}”`);
+            }
+          } catch {
             setToast(`Could not parse reference “${q}”`);
           }
         }}
