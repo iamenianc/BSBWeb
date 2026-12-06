@@ -98,23 +98,6 @@ export function ReferenceSheet({
         </div>
       )}
 
-      {sheet.footnotes.length > 0 && (
-        <div className="ref-section">
-          <div className="ref-section__label">Textual &amp; Translation Notes</div>
-          <div className="ref-section__list">
-            {sheet.footnotes.map((fn) => (
-              <div key={fn.id} className="ref-footnote-item">
-                <span className="ref-footnote-item__caller">{fn.caller}</span>
-                <span className="ref-footnote-item__body">
-                  <strong className="ref-footnote-item__ref">{fn.refLabel}</strong> —{' '}
-                  {renderFootnoteBody(fn.bodyPlain)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {sheet.xrefs.length > 0 && (
         <div className="ref-section">
           <div className="ref-section__label">Cross-References ({sheet.totalXrefs})</div>
@@ -151,9 +134,6 @@ export function ReferenceSheet({
                     </p>
                   </div>
                 )}
-                {item.previewText && (
-                  <p className="ref-xref-item__preview">{item.previewText}</p>
-                )}
               </button>
             ))}
           </div>
@@ -162,6 +142,23 @@ export function ReferenceSheet({
               Show more ({sheet.xrefs.length - 6} more)
             </button>
           )}
+        </div>
+      )}
+
+      {sheet.footnotes.length > 0 && (
+        <div className="ref-section">
+          <div className="ref-section__label">Textual &amp; Translation Notes</div>
+          <div className="ref-section__list">
+            {sheet.footnotes.map((fn) => (
+              <div key={fn.id} className="ref-footnote-item">
+                <span className="ref-footnote-item__caller">{fn.caller}</span>
+                <span className="ref-footnote-item__body">
+                  <strong className="ref-footnote-item__ref">{fn.refLabel}</strong> —{' '}
+                  {renderFootnoteBody(fn.bodyPlain)}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
