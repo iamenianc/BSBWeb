@@ -211,6 +211,14 @@ export interface NavigationHistoryItem {
   label: string;
 }
 
+export interface CrossRefReturnOrigin {
+  bookId: number;
+  bookShortName: string;
+  chapterNumber: number;
+  verseNumber: number;
+  label: string;
+}
+
 export type ReadingTheme =
   | 'WARM_CREAM'
   | 'MUTED_STONE'

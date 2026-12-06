@@ -189,6 +189,75 @@
   bottom: max(14px, env(safe-area-inset-bottom));
 }
 
+.xref-return-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 33;
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(100vw - 24px);
+  background: color-mix(in srgb, var(--bsb-paper) 96%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--bsb-accent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  transition: bottom 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-shell--chrome-revealed .xref-return-bar {
+  bottom: calc(44px + env(safe-area-inset-bottom));
+}
+
+.xref-return-bar__btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--bsb-ink);
+  font-family: var(--bsb-font);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  padding: 7px 10px 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.xref-return-bar__btn:hover,
+.xref-return-bar__btn:focus-visible {
+  color: var(--bsb-accent);
+}
+
+.xref-return-bar__arrow {
+  color: var(--bsb-accent);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.xref-return-bar__close {
+  appearance: none;
+  border: none;
+  border-left: 1px solid var(--bsb-hairline);
+  background: transparent;
+  color: var(--bsb-ink-muted);
+  font-family: var(--bsb-font);
+  font-size: 16px;
+  line-height: 1;
+  padding: 7px 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xref-return-bar__close:hover,
+.xref-return-bar__close:focus-visible {
+  color: var(--bsb-ink);
+}
+
 .app-shell--chrome-revealed .floating-card {
   bottom: calc(44px + env(safe-area-inset-bottom));
 }
@@ -241,9 +310,15 @@
   }
 
   .top-bar,
-  .reader-bottom-dock {
+  .reader-bottom-dock,
+  .xref-return-bar {
     backdrop-filter: none;
     background: var(--bsb-paper);
+  }
+
+  .xref-return-bar__btn,
+  .xref-return-bar__close {
+    min-block-size: 38px;
   }
 
   dialog::backdrop {
@@ -315,7 +390,8 @@
 @media (prefers-reduced-motion: reduce) {
   .top-bar,
   .reader-bottom-dock,
-  .fullscreen-menu-reveal {
+  .fullscreen-menu-reveal,
+  .xref-return-bar {
     transition: none;
   }
 }

@@ -23,6 +23,7 @@ import { type ReaderNavHandle, ScrollReader } from './components/ScrollReader';
 import { bibleRepo } from './data/bibleRepository';
 import {
   type ActiveTextSelection,
+  type CrossRefReturnOrigin,
   type ArchiveTab,
   type BookContent,
   type BookEntity,
@@ -181,6 +182,7 @@ export function App() {
 
   // Reader interaction state
   const [activeSelection, setActiveSelection] = useState<ActiveTextSelection | null>(null);
+  const [xrefReturnOrigin, setXrefReturnOrigin] = useState<CrossRefReturnOrigin | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [pendingUndo, setPendingUndo] = useState<UndoAction | null>(null);
   const [toastPaused, setToastPaused] = useState(false);
@@ -360,6 +362,7 @@ export function App() {
 
   const openHome = useCallback((pushHistory = true) => {
     setActiveSelection(null);
+    setXrefReturnOrigin(null);
     setHistoryMenuOpen(false);
     setChromeRevealed(false);
     setActiveView('HOME');
@@ -377,7 +380,17 @@ export function App() {
       edge: 'restore' | 'start' | 'end' = 'start',
       animDir: 1 | -1 | 0 = 0,
       pushHashEntry = false,
+      preserveXrefReturn = false,
     ) => {
+      if (!preserveXrefReturn) {
+        if (recordHistory) {
+          setXrefReturnOrigin(null);
+        } else {
+          setXrefReturnOrigin((cur) =>
+            cur && cur.bookId === bookId && cur.chapterNumber === chapter ? null : cur,
+          );
+        }
+      }
       const reqId = ++navReqIdRef.current;
       const comingFromHome = activeViewRef.current === 'HOME';
       const bookChanged = bookContent != null && bookContent.book.id !== bookId;
@@ -998,7 +1011,12 @@ export function App() {
     [navigateTo],
   );
   const handleJumpTo = useCallback(
-    (bId: number, ch: number, v?: number) => navigateTo(bId, ch, v, true),
+    (bId: number, ch: number, v?: number, origin?: CrossRefReturnOrigin) => {
+      if (origin) {
+        setXrefReturnOrigin((cur) => cur ?? origin);
+      }
+      return navigateTo(bId, ch, v, true, 'start', 0, false, Boolean(origin));
+    },
     [navigateTo],
   );
   const handlePageTurnAnimation = useCallback(
@@ -1431,6 +1449,35 @@ export function App() {
         platformHint={pwaInstall.platformHint}
         onClose={() => setInstallGuideOpen(false)}
       />
+
+      {/* Persistent Return Bar after Cross-Reference Jump */}
+      {activeView === 'READER' && xrefReturnOrigin && (
+        <div className="xref-return-bar" role="region" aria-label="Return to previous passage">
+          <button
+            type="button"
+            className="xref-return-bar__btn"
+            onClick={() => {
+              const origin = xrefReturnOrigin;
+              setXrefReturnOrigin(null);
+              void navigateTo(origin.bookId, origin.chapterNumber, origin.verseNumber, false);
+            }}
+          >
+            <span className="xref-return-bar__arrow" aria-hidden="true">
+              ←
+            </span>
+            <span>Back to {xrefReturnOrigin.label}</span>
+          </button>
+          <button
+            type="button"
+            className="xref-return-bar__close"
+            aria-label="Dismiss return bar"
+            title="Dismiss"
+            onClick={() => setXrefReturnOrigin(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {/* Toast, Undo & Build Update Notification */}
       {(pendingUndo || toast || pendingUpdate) && (

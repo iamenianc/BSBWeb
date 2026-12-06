@@ -5,6 +5,7 @@ import {
   type BookContent,
   type BookEntity,
   type CopyFormat,
+  type CrossRefReturnOrigin,
   type FootnoteEntity,
   type HighlightColorKey,
   type HighlightItem,
@@ -87,7 +88,7 @@ interface ScrollReaderProps {
   onEnsurePrevBook: () => void;
   onActiveScrollChapter: (bookId: number, chapter: number, scrollRatio: number) => void;
   onScrubToPassage: (bookId: number, chapter: number) => void;
-  onJumpTo: (bookId: number, chapter: number, verse?: number) => void;
+  onJumpTo: (bookId: number, chapter: number, verse?: number, origin?: CrossRefReturnOrigin) => void;
   onPersistPosition: (pageIndex: number, scrollRatio: number) => void;
   onPageTurnAnimation: (dir: 1 | -1) => void;
   onStepFontSize: (nextSize: number, silent?: boolean) => void;
@@ -2232,7 +2233,16 @@ export function ScrollReader({
           sheet={referenceSheet}
           showAllXrefs={showAllXrefs}
           onShowAllXrefs={() => setShowAllXrefs(true)}
-          onJumpTo={onJumpTo}
+          onJumpTo={(bId, ch, v) => {
+            const originVerse = referenceSheet.verseNumbers[0] ?? 1;
+            onJumpTo(bId, ch, v, {
+              bookId: referenceSheet.bookId,
+              bookShortName: referenceSheet.bookShortName,
+              chapterNumber: referenceSheet.chapterNumber,
+              verseNumber: originVerse,
+              label: `${referenceSheet.bookShortName} ${referenceSheet.chapterNumber}:${originVerse}`,
+            });
+          }}
           onClose={() => setReferenceSheet(null)}
         />
       )}
