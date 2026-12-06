@@ -639,7 +639,6 @@ export function ScrollReader({
     const rawW = vp.clientWidth;
     if (rawW <= 0) return null;
     sheetAnimRef.current?.cancel();
-    cancelBookTurnRef.current?.();
     const twoCol = !isMobilePortraitViewport();
     const gap = rawW < 640 ? 28 : COLUMN_GAP;
     const cw = twoCol ? Math.max(120, Math.floor((rawW - gap) / 2)) : rawW;
@@ -715,7 +714,7 @@ export function ScrollReader({
       if (pending.edge === 'end') {
         resolvedIdx = Math.max(0, metrics.total - 1);
       } else if (pending.edge === 'restore') {
-        resolvedIdx = Math.max(0, Math.min(metrics.total - 1, initialPageIndex));
+        resolvedIdx = Math.max(0, Math.min(metrics.total - 1, initialPageIndexRef.current));
       } else {
         resolvedIdx = findPaginatedPageForLocation(
           pending.chapter,
@@ -741,7 +740,6 @@ export function ScrollReader({
     computePaginationMetrics,
     bookContent.book.id,
     scrollNonce,
-    initialPageIndex,
     findPaginatedPageForLocation,
     updatePaginatedSpan,
   ]);
@@ -761,6 +759,7 @@ export function ScrollReader({
       if (resizeRaf) cancelAnimationFrame(resizeRaf);
       resizeRaf = requestAnimationFrame(() => {
         resizeRaf = 0;
+        cancelBookTurnRef.current?.();
         measurePagination();
       });
     });
