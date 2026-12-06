@@ -139,6 +139,18 @@ export function ReferenceSheet({
                   <strong>{item.crossRef.displayText}</strong>
                   <span className="ref-xref-item__jump">Jump →</span>
                 </div>
+                {item.summary && (
+                  <div className="ref-xref-item__notes">
+                    <p className="ref-xref-item__context">
+                      <span className="ref-xref-item__tag">Context</span>
+                      {item.summary.context}
+                    </p>
+                    <p className="ref-xref-item__summary">
+                      <span className="ref-xref-item__tag">Summary</span>
+                      {item.summary.summary}
+                    </p>
+                  </div>
+                )}
                 {item.previewText && (
                   <p className="ref-xref-item__preview">{item.previewText}</p>
                 )}

@@ -65,6 +65,7 @@
 | --- | --- |
 | `public/bible/books.json` | Metadata for all 66 books (codes, titles, genres, Protestant & Tanakh ordering, chapter/verse counts). |
 | `public/bible/books/1.json`–`66.json` | Per-book structured bundles (chapters, blocks, verse segments, inline spans, footnotes, cross-refs, omitted verses). |
+| `public/bible/xref_summaries.json` | Sidecar one-line passage context and verse summaries keyed by canonical cross-reference target (`bookId:startCh:startV-endCh:endV`). |
 | `public/bible/search_verses.tsv` | Tab-separated full-text verse corpus loaded by the search Web Worker. |
 | `public/fonts/` | Self-hosted WOFF2 variable/static fonts (Literata, EB Garamond, Source Serif 4, Spectral, Alegreya, Atkinson Hyperlegible) + `fonts.css`. |
 | `public/manifest.json` | Standalone PWA web app manifest (`id`, `start_url`, `icons` in `public/icons/`). |

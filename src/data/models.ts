@@ -177,10 +177,30 @@ export interface SearchResultItem {
   referenceLabel: string;
 }
 
+export interface CrossRefSummary {
+  context: string;
+  summary: string;
+}
+
+export interface CrossRefSummariesPayload {
+  version: number;
+  byTarget: Record<string, CrossRefSummary>;
+}
+
+export function crossRefTargetKey(xr: CrossRefEntity): string | null {
+  if (xr.targetBookId == null || xr.targetStartChapter == null) return null;
+  const sc = xr.targetStartChapter;
+  const sv = xr.targetStartVerse ?? 1;
+  const ec = xr.targetEndChapter ?? sc;
+  const ev = xr.targetEndVerse ?? sv;
+  return `${xr.targetBookId}:${sc}:${sv}-${ec}:${ev}`;
+}
+
 export interface CrossRefPreview {
   crossRef: CrossRefEntity;
   targetBookName: string;
   previewText: string;
+  summary?: CrossRefSummary;
 }
 
 export interface NavigationHistoryItem {

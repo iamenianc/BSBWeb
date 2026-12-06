@@ -889,11 +889,46 @@
   text-transform: uppercase;
 }
 
+.ref-xref-item__notes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 0 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--bsb-hairline);
+}
+
+.ref-xref-item__context,
+.ref-xref-item__summary {
+  margin: 0;
+  font-size: 12.25px;
+  line-height: 1.4;
+}
+
+.ref-xref-item__context {
+  color: var(--bsb-ink-secondary);
+}
+
+.ref-xref-item__summary {
+  color: var(--bsb-ink);
+}
+
+.ref-xref-item__tag {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bsb-accent);
+  vertical-align: 0.04em;
+}
+
 .ref-xref-item__preview {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.75px;
   line-height: 1.45;
-  color: var(--bsb-ink);
+  color: var(--bsb-ink-secondary);
 }
 
 .copy-format-wrap {

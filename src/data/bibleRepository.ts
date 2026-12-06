@@ -7,6 +7,9 @@ import {
   type CanonOrder,
   type CrossRefEntity,
   type CrossRefPreview,
+  type CrossRefSummariesPayload,
+  type CrossRefSummary,
+  crossRefTargetKey,
   type FootnoteEntity,
   type InlineSpanEntity,
   type OmittedVerseEntity,
@@ -389,6 +392,8 @@ class BibleRepository {
   private booksInFlight: Promise<BookEntity[]> | null = null;
   private bookContentCache = new Map<number, BookContent>();
   private bookContentInFlight = new Map<number, Promise<BookContent>>();
+  private xrefSummariesCache: Record<string, CrossRefSummary> | null = null;
+  private xrefSummariesInFlight: Promise<Record<string, CrossRefSummary>> | null = null;
   private searchCorpusCache: SearchVerseRow[] | null = null;
   private searchCorpusInFlight: Promise<SearchVerseRow[]> | null = null;
   private searchWorker: Worker | null = null;
@@ -483,9 +488,37 @@ class BibleRepository {
     return promise;
   }
 
+  async getCrossRefSummaries(): Promise<Record<string, CrossRefSummary>> {
+    if (this.xrefSummariesCache) return this.xrefSummariesCache;
+    if (this.xrefSummariesInFlight) return this.xrefSummariesInFlight;
+
+    this.xrefSummariesInFlight = (async () => {
+      try {
+        const res = await fetch('./bible/xref_summaries.json');
+        if (!res.ok) return {};
+        const parsed = (await res.json()) as Partial<CrossRefSummariesPayload>;
+        const byTarget =
+          parsed && typeof parsed.byTarget === 'object' && parsed.byTarget !== null
+            ? parsed.byTarget
+            : {};
+        this.xrefSummariesCache = byTarget;
+        return byTarget;
+      } catch {
+        return {};
+      }
+    })().finally(() => {
+      this.xrefSummariesInFlight = null;
+    });
+
+    return this.xrefSummariesInFlight;
+  }
+
   async getCrossRefPreviews(crossRefs: CrossRefEntity[], maxVersesPerRef = 4): Promise<CrossRefPreview[]> {
     if (crossRefs.length === 0) return [];
-    const books = await this.getBooks();
+    const [books, summaries] = await Promise.all([
+      this.getBooks(),
+      this.getCrossRefSummaries(),
+    ]);
     const bookMap = new Map(books.map((b) => [b.id, b]));
 
     const validRefs = crossRefs.filter(
@@ -520,7 +553,9 @@ class BibleRepository {
         }
         previewText = pieces.join(' ');
       }
-      results.push({ crossRef: xref, targetBookName: book.name, previewText });
+      const targetKey = crossRefTargetKey(xref);
+      const summary = targetKey ? summaries[targetKey] : undefined;
+      results.push({ crossRef: xref, targetBookName: book.name, previewText, summary });
     }
     return results;
   }
