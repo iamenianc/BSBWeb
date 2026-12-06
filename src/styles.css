@@ -312,7 +312,7 @@ body,
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--bsb-paper) 92%, transparent);
+  background: var(--bsb-paper);
   border: 1px solid var(--bsb-hairline);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.09);
   padding-top: 20px;
@@ -344,6 +344,7 @@ body,
 .paginated-flow {
   height: 100%;
   column-fill: auto;
+  will-change: transform;
   transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -869,12 +870,13 @@ body,
   background: var(--bsb-gold);
 }
 
-.scripture-word {
+.scripture-seg {
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-.scripture-word:hover {
-  background: var(--bsb-accent-subtle);
+.scripture-word {
+  cursor: pointer;
 }
 
 .scripture-word.is-italic {
@@ -928,6 +930,8 @@ body,
 
 .scroll-chapter-section {
   contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 900px;
 }
 
 .scroll-chapter-section + .scroll-chapter-section {
@@ -1283,15 +1287,27 @@ body,
 .bible-scrubber-range {
   flex: 1;
   appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.bible-scrubber-range::-webkit-slider-runnable-track {
   height: 2px;
   background: var(--bsb-hairline);
-  cursor: pointer;
+}
+
+.bible-scrubber-range::-moz-range-track {
+  height: 2px;
+  background: var(--bsb-hairline);
 }
 
 .bible-scrubber-range::-webkit-slider-thumb {
   appearance: none;
   width: 11px;
   height: 11px;
+  margin-top: -4.5px;
   background: var(--bsb-accent);
   border: 1px solid var(--bsb-paper);
   cursor: pointer;
@@ -1476,7 +1492,12 @@ body,
 @media (max-width: 640px) {
   .picker-split {
     grid-template-columns: 1fr;
-    height: min(58vh, 460px);
+    grid-template-rows: minmax(140px, 0.9fr) minmax(180px, 1.1fr);
+    height: min(62dvh, 480px);
+  }
+  .picker-books-list {
+    border-right: none;
+    border-bottom: 1px solid var(--bsb-hairline);
   }
 }
 
@@ -1850,15 +1871,27 @@ dialog::backdrop {
 .slider-control__track input[type='range'] {
   flex: 1;
   appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.slider-control__track input[type='range']::-webkit-slider-runnable-track {
   height: 2px;
   background: var(--bsb-hairline);
-  cursor: pointer;
+}
+
+.slider-control__track input[type='range']::-moz-range-track {
+  height: 2px;
+  background: var(--bsb-hairline);
 }
 
 .slider-control__track input[type='range']::-webkit-slider-thumb {
   appearance: none;
   width: 12px;
   height: 12px;
+  margin-top: -5px;
   background: var(--bsb-accent);
   border: 1px solid var(--bsb-paper);
   cursor: pointer;
@@ -2080,15 +2113,27 @@ dialog::backdrop {
 .slider-row input[type='range'] {
   width: 54%;
   appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.slider-row input[type='range']::-webkit-slider-runnable-track {
   height: 2px;
   background: var(--bsb-hairline);
-  cursor: pointer;
+}
+
+.slider-row input[type='range']::-moz-range-track {
+  height: 2px;
+  background: var(--bsb-hairline);
 }
 
 .slider-row input[type='range']::-webkit-slider-thumb {
   appearance: none;
   width: 12px;
   height: 12px;
+  margin-top: -5px;
   background: var(--bsb-accent);
   border: 1px solid var(--bsb-paper);
   cursor: pointer;
@@ -2224,18 +2269,6 @@ dialog::backdrop {
   text-transform: uppercase;
   cursor: pointer;
   padding: 2px 4px;
-}
-
-@media (pointer: coarse) {
-  .icon-btn {
-    min-inline-size: 40px;
-    min-block-size: 40px;
-  }
-
-  .editorial-btn--compact,
-  .display-sheet-tab {
-    min-block-size: 40px;
-  }
 }
 
 @media (forced-colors: active) {
@@ -2432,6 +2465,115 @@ dialog::backdrop {
   }
 }
 
+@media (pointer: coarse) {
+  button,
+  .editorial-btn,
+  .icon-btn,
+  .passage-trigger,
+  .verse-marker,
+  .right-gutter-siglum,
+  .right-gutter-nib,
+  .bible-scrubber-scope,
+  .swatch-btn,
+  .text-action {
+    touch-action: manipulation;
+  }
+
+  .icon-btn {
+    min-inline-size: 40px;
+    min-block-size: 40px;
+  }
+
+  .editorial-btn--compact,
+  .display-sheet-tab {
+    min-block-size: 40px;
+  }
+
+  .paginated-sheet__pager .editorial-btn--compact {
+    min-inline-size: 44px;
+    min-block-size: 42px;
+    justify-content: center;
+  }
+
+  .fullscreen-menu-reveal {
+    width: 44px;
+    height: 44px;
+    backdrop-filter: none;
+    background: var(--bsb-paper);
+  }
+
+  .app-shell--fullscreen .top-bar,
+  .app-shell--fullscreen .reader-bottom-dock {
+    backdrop-filter: none;
+    background: var(--bsb-paper);
+  }
+
+  dialog::backdrop {
+    backdrop-filter: none;
+    background: rgba(15, 13, 11, 0.45);
+  }
+
+  .right-gutter-siglum,
+  .right-gutter-nib,
+  .bible-scrubber-scope,
+  .text-action,
+  .swatch-btn,
+  .copy-format-caret {
+    position: relative;
+  }
+
+  .right-gutter-siglum::after,
+  .right-gutter-nib::after,
+  .bible-scrubber-scope::after,
+  .text-action::after,
+  .swatch-btn::after,
+  .copy-format-caret::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
+  }
+
+  .verse-marker {
+    padding: 6px 5px;
+    margin: -6px -5px;
+  }
+
+  .bible-scrubber-range::-webkit-slider-thumb,
+  .slider-control__track input[type='range']::-webkit-slider-thumb,
+  .slider-row input[type='range']::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -9px;
+  }
+
+  .bible-scrubber-range::-moz-range-thumb,
+  .slider-control__track input[type='range']::-moz-range-thumb,
+  .slider-row input[type='range']::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+@media (max-width: 680px) {
+  .toast-bar {
+    top: max(58px, calc(env(safe-area-inset-top) + 10px));
+    bottom: auto;
+    left: 12px;
+    right: 12px;
+    justify-content: space-between;
+  }
+
+  .app-shell--fullscreen:not(.app-shell--chrome-revealed) .toast-bar {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+  }
+
+  .app-shell--fullscreen.app-shell--chrome-revealed .toast-bar {
+    top: calc(54px + env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-shell--fullscreen .top-bar,
   .app-shell--fullscreen .reader-bottom-dock,
@@ -2439,4 +2581,3 @@ dialog::backdrop {
     transition: none;
   }
 }
-

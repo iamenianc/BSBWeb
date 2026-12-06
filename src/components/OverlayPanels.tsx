@@ -54,6 +54,8 @@ export function ModalDialog({ open, title, onClose, wide, children }: ModalDialo
       const autoTarget = el.querySelector<HTMLElement>('[data-autofocus], [autofocus]');
       if (autoTarget) {
         requestAnimationFrame(() => autoTarget.focus());
+      } else {
+        requestAnimationFrame(() => el.focus());
       }
     } else if (!open && el.open) {
       el.close();
@@ -86,6 +88,7 @@ export function ModalDialog({ open, title, onClose, wide, children }: ModalDialo
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       className={`editorial-dialog ${wide ? 'editorial-dialog--wide' : ''}`}
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
@@ -156,6 +159,7 @@ export function BooksDialog({
   const [pickVerseMode, setPickVerseMode] = useState(false);
   const [verseGridChapter, setVerseGridChapter] = useState<number | null>(null);
   const [selectedBookContent, setSelectedBookContent] = useState<BookContent | null>(null);
+  const isFinePointer = useMediaMatches('(pointer: fine)');
 
   useEffect(() => {
     if (open) {
@@ -268,8 +272,8 @@ export function BooksDialog({
             type="search"
             className="editorial-input"
             aria-label="Quick jump to Bible reference"
-            data-autofocus="true"
-            autoFocus
+            data-autofocus={isFinePointer ? 'true' : undefined}
+            autoFocus={isFinePointer}
             placeholder="Quick jump (e.g. 1co 13 4, ps 23, jn 3:16)…"
             value={jumpQuery}
             onChange={(e) => setJumpQuery(e.target.value)}

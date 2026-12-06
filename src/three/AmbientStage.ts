@@ -218,6 +218,9 @@ export class AmbientStage {
   private smoothPointer = new THREE.Vector2(0, 0);
   private scrollFactor = 0;
   private fxCleared = true;
+  private isCoarsePointer: boolean;
+  private lastBgFrameAt = 0;
+  private bgDirty = true;
 
   constructor(
     bgContainer: HTMLElement,
@@ -234,9 +237,13 @@ export class AmbientStage {
 
     this.reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.reducedMotion = this.reducedMotionQuery.matches;
+    this.isCoarsePointer =
+      window.matchMedia('(pointer: coarse)').matches ||
+      window.matchMedia('(any-pointer: coarse)').matches;
 
     const w = Math.max(1, bgContainer.clientWidth || window.innerWidth);
     const h = Math.max(1, bgContainer.clientHeight || window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.isCoarsePointer ? 1 : 1.5);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(initialPalette.desk);
@@ -250,11 +257,11 @@ export class AmbientStage {
 
     try {
       this.renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: false,
         alpha: false,
-        powerPreference: 'high-performance',
+        powerPreference: this.isCoarsePointer ? 'low-power' : 'high-performance',
       });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w, h);
       this.renderer.toneMapping = THREE.NoToneMapping;
       bgContainer.appendChild(this.renderer.domElement);
@@ -264,11 +271,11 @@ export class AmbientStage {
 
     try {
       this.fxRenderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: false,
         alpha: true,
-        powerPreference: 'high-performance',
+        powerPreference: this.isCoarsePointer ? 'low-power' : 'high-performance',
       });
-      this.fxRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.fxRenderer.setPixelRatio(dpr);
       this.fxRenderer.setSize(w, h);
       this.fxRenderer.toneMapping = THREE.NoToneMapping;
       this.fxRenderer.setClearColor(0x000000, 0);
@@ -300,7 +307,7 @@ export class AmbientStage {
     this.scene.add(backdrop);
 
     // Background 3D depth-layered dust motes
-    const bgMoteCount = 64;
+    const bgMoteCount = this.isCoarsePointer ? 32 : 64;
     const bgPos = new Float32Array(bgMoteCount * 3);
     for (let i = 0; i < bgMoteCount; i++) {
       bgPos[i * 3] = (Math.random() - 0.5) * 11.5;
@@ -321,7 +328,7 @@ export class AmbientStage {
     this.motesPoints = new THREE.Points(this.motesGeom, this.motesMat);
     this.scene.add(this.motesPoints);
 
-    // Peripheral foreground 3D motes (visible around sheet edges & swept by page-turn breeze)
+    // Peripheral foreground 3D motes (desktop only; phone sheets fill viewport so foreground motes overlay text)
     const fgMoteCount = 28;
     const fgPos = new Float32Array(fgMoteCount * 3);
     for (let i = 0; i < fgMoteCount; i++) {
@@ -387,10 +394,13 @@ export class AmbientStage {
 
     this.applyPalette(initialPalette);
     window.addEventListener('resize', this.handleResize);
-    window.addEventListener('pointermove', this.handlePointerMove);
+    if (!this.isCoarsePointer) {
+      window.addEventListener('pointermove', this.handlePointerMove);
+    }
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.reducedMotionQuery.addEventListener('change', this.handleReducedMotionChange);
 
-    this.animate();
+    this.scheduleFrame();
   }
 
   public applyPalette(palette: BsbPalette): void {
@@ -413,12 +423,16 @@ export class AmbientStage {
     this.motesMat.color.set(palette.goldLeaf);
     this.fxMotesMat.color.set(palette.goldLeaf);
     this.syncAtmosphereVisibility();
+    this.bgDirty = true;
+    this.scheduleFrame();
   }
 
   public setAtmosphereEnabled(enabled: boolean): void {
     this.atmosphereEnabled = enabled;
     this.backdropMat.uniforms.uAtmosphere.value = enabled ? 1 : 0;
     this.syncAtmosphereVisibility();
+    this.bgDirty = true;
+    this.scheduleFrame();
   }
 
   public setAnimationsEnabled(enabled: boolean): void {
@@ -431,15 +445,20 @@ export class AmbientStage {
       this.rippleMesh.visible = false;
       this.rippleMat.uniforms.uProgress.value = 0;
     }
+    this.scheduleFrame();
   }
 
   public setParallaxEnabled(enabled: boolean): void {
     this.parallaxEnabled = enabled;
+    this.bgDirty = true;
+    this.scheduleFrame();
   }
 
   public setScrollFactor(factor: number): void {
     this.scrollFactor = factor;
     this.backdropMat.uniforms.uScroll.value = factor;
+    this.bgDirty = true;
+    this.scheduleFrame();
   }
 
   public triggerPageSweep(direction: 1 | -1): void {
@@ -451,6 +470,7 @@ export class AmbientStage {
     this.sweepMesh.visible = true;
     this.sweepMat.uniforms.uDir.value = direction;
     this.updateSweepMesh(0.001);
+    this.scheduleFrame();
   }
 
   public triggerBookRipple(): void {
@@ -459,6 +479,7 @@ export class AmbientStage {
     this.rippleActive = true;
     this.rippleMesh.visible = true;
     this.rippleMat.uniforms.uProgress.value = this.rippleProgress;
+    this.scheduleFrame();
   }
 
   private syncAtmosphereVisibility(): void {
@@ -467,8 +488,10 @@ export class AmbientStage {
     this.motesPoints.visible = showMotes;
     this.motesMat.opacity = showMotes ? (this.palette.isDark ? 0.30 : 0.36) : 0;
 
-    this.fxMotesPoints.visible = showMotes;
-    this.fxMotesMat.opacity = showMotes ? (this.palette.isDark ? 0.28 : 0.32) : 0;
+    // Avoid alpha-compositing a full-screen foreground canvas over text on coarse/mobile viewports
+    const showFxMotes = showMotes && !this.isCoarsePointer;
+    this.fxMotesPoints.visible = showFxMotes;
+    this.fxMotesMat.opacity = showFxMotes ? (this.palette.isDark ? 0.28 : 0.32) : 0;
   }
 
   private updateSweepMesh(p: number): void {
@@ -505,6 +528,20 @@ export class AmbientStage {
       this.breezeOffsetX = 0;
     }
     this.syncAtmosphereVisibility();
+    this.bgDirty = true;
+    this.scheduleFrame();
+  };
+
+  private handleVisibilityChange = (): void => {
+    if (document.hidden) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+    } else {
+      this.bgDirty = true;
+      this.scheduleFrame();
+    }
   };
 
   private handleResize = (): void => {
@@ -521,9 +558,12 @@ export class AmbientStage {
     this.fxRenderer?.setSize(w, h);
 
     this.rippleMat.uniforms.uAspect.value = w / h;
+    this.bgDirty = true;
+    this.scheduleFrame();
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') return;
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
     const nx = (e.clientX / w) * 2 - 1;
@@ -531,21 +571,35 @@ export class AmbientStage {
     this.pointer.set(nx, ny);
     if (this.parallaxEnabled && !this.reducedMotion) {
       this.backdropMat.uniforms.uLightPos.value.set(0.5 + nx * 0.16, 0.55 + ny * 0.14);
+      this.bgDirty = true;
+      this.scheduleFrame();
     }
   };
 
-  private animate = (): void => {
-    if (this.disposed) return;
+  private scheduleFrame(): void {
+    if (this.disposed || this.rafId !== 0 || document.hidden) return;
     this.rafId = requestAnimationFrame(this.animate);
+  }
 
-    const t = performance.now() * 0.001;
+  private animate = (): void => {
+    this.rafId = 0;
+    if (this.disposed || document.hidden) return;
+
+    const now = performance.now();
+    const t = now * 0.001;
     this.backdropMat.uniforms.uTime.value = t;
 
-    const parallaxActive = this.parallaxEnabled && !this.reducedMotion;
+    const parallaxActive = this.parallaxEnabled && !this.reducedMotion && !this.isCoarsePointer;
     const targetX = parallaxActive ? this.pointer.x : 0;
     const targetY = parallaxActive ? this.pointer.y : 0;
-    this.smoothPointer.x += (targetX - this.smoothPointer.x) * 0.08;
-    this.smoothPointer.y += (targetY - this.smoothPointer.y) * 0.08;
+    const dx = targetX - this.smoothPointer.x;
+    const dy = targetY - this.smoothPointer.y;
+    const pointerMoving = Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001;
+    if (pointerMoving) {
+      this.smoothPointer.x += dx * 0.08;
+      this.smoothPointer.y += dy * 0.08;
+      this.bgDirty = true;
+    }
 
     this.camera.position.x = this.smoothPointer.x * 0.24;
     this.camera.position.y = this.smoothPointer.y * 0.16 - this.scrollFactor * 0.12;
@@ -564,9 +618,12 @@ export class AmbientStage {
       this.motesPoints.position.x = this.breezeOffsetX * 0.7;
       this.motesPoints.position.y = Math.sin(t * 0.24) * 0.08 - this.scrollFactor * 0.16;
 
-      this.fxMotesPoints.rotation.y = Math.sin(t * 0.11 + 1.2) * 0.07 + this.smoothPointer.x * 0.06;
-      this.fxMotesPoints.position.x = this.breezeOffsetX * 1.3;
-      this.fxMotesPoints.position.y = Math.cos(t * 0.28) * 0.09 - this.scrollFactor * 0.22;
+      if (this.fxMotesPoints.visible) {
+        this.fxMotesPoints.rotation.y =
+          Math.sin(t * 0.11 + 1.2) * 0.07 + this.smoothPointer.x * 0.06;
+        this.fxMotesPoints.position.x = this.breezeOffsetX * 1.3;
+        this.fxMotesPoints.position.y = Math.cos(t * 0.28) * 0.09 - this.scrollFactor * 0.22;
+      }
     }
 
     if (this.sweepActive) {
@@ -591,7 +648,18 @@ export class AmbientStage {
       }
     }
 
-    this.renderer?.render(this.scene, this.camera);
+    // On coarse/mobile devices without active turn FX, cap ambient mote backdrop redraws (~20fps)
+    const fxRunning = this.sweepActive || this.rippleActive;
+    const minBgInterval = this.isCoarsePointer && !fxRunning ? 50 : 0;
+    const shouldRenderBg =
+      this.bgDirty ||
+      (this.motesPoints.visible && now - this.lastBgFrameAt >= minBgInterval);
+
+    if (shouldRenderBg && this.renderer) {
+      this.renderer.render(this.scene, this.camera);
+      this.lastBgFrameAt = now;
+      this.bgDirty = false;
+    }
 
     if (this.fxRenderer) {
       const hasFx = this.fxMotesPoints.visible || this.sweepActive || this.rippleActive;
@@ -603,13 +671,30 @@ export class AmbientStage {
         this.fxCleared = true;
       }
     }
+
+    const keepLooping =
+      this.motesPoints.visible ||
+      this.fxMotesPoints.visible ||
+      this.sweepActive ||
+      this.rippleActive ||
+      pointerMoving ||
+      Math.abs(this.breezeVelX) > 1e-4 ||
+      Math.abs(this.breezeOffsetX) > 1e-4;
+
+    if (keepLooping) {
+      this.scheduleFrame();
+    }
   };
 
   public dispose(): void {
     this.disposed = true;
-    cancelAnimationFrame(this.rafId);
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('pointermove', this.handlePointerMove);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.reducedMotionQuery.removeEventListener('change', this.handleReducedMotionChange);
 
     this.moteTexture.dispose();

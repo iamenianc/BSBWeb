@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type BookmarkItem,
   DEFAULT_ARCHIVE,
@@ -6,6 +6,7 @@ import {
   type HighlightColorKey,
   type HighlightItem,
   type HighlightStyleKey,
+  type LastReadPosition,
   type MarginNoteItem,
   type ReaderSettings,
   type WebUserArchive,
@@ -109,19 +110,79 @@ function saveArchive(archive: WebUserArchive): void {
 
 export function useUserArchive() {
   const [archive, setArchive] = useState<WebUserArchive>(() => loadArchive());
+  const latestArchiveRef = useRef<WebUserArchive>(archive);
+  latestArchiveRef.current = archive;
+  const lastReadRef = useRef<LastReadPosition>(archive.settings.lastRead);
+  const saveTimerRef = useRef<number | null>(null);
+
+  const buildSnapshot = useCallback((): WebUserArchive => {
+    const cur = latestArchiveRef.current;
+    return {
+      ...cur,
+      settings: {
+        ...cur.settings,
+        lastRead: lastReadRef.current,
+      },
+    };
+  }, []);
+
+  const flushSave = useCallback(() => {
+    if (saveTimerRef.current != null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    saveArchive(buildSnapshot());
+  }, [buildSnapshot]);
+
+  const scheduleSave = useCallback(() => {
+    if (saveTimerRef.current != null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      saveArchive(buildSnapshot());
+    }, 650);
+  }, [buildSnapshot]);
 
   useEffect(() => {
-    saveArchive(archive);
-  }, [archive]);
+    lastReadRef.current = archive.settings.lastRead;
+    scheduleSave();
+  }, [archive, scheduleSave]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushSave();
+    };
+    window.addEventListener('pagehide', flushSave);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushSave);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flushSave();
+    };
+  }, [flushSave]);
 
   const updateSettings = useCallback((updater: (prev: ReaderSettings) => ReaderSettings) => {
-    setArchive((cur) => ({
-      ...cur,
-      settings: updater(cur.settings),
-    }));
+    setArchive((cur) => {
+      const nextSettings = updater({ ...cur.settings, lastRead: lastReadRef.current });
+      lastReadRef.current = nextSettings.lastRead;
+      return {
+        ...cur,
+        settings: nextSettings,
+      };
+    });
   }, []);
 
   const recordVisit = useCallback((bookId: number, bookName: string, chapterNumber: number, verseNumber = 1) => {
+    lastReadRef.current = {
+      bookId,
+      bookName,
+      chapterNumber,
+      verseNumber,
+      spreadIndex: 0,
+      portraitSide: 'left',
+      scrollRatio: 0,
+    };
     setArchive((cur) => {
       const existing = cur.visitedChaptersByBook[bookId] ?? [];
       const nextVisited = existing.includes(chapterNumber) ? existing : [...existing, chapterNumber];
@@ -140,15 +201,7 @@ export function useUserArchive() {
         ...cur,
         settings: {
           ...cur.settings,
-          lastRead: {
-            bookId,
-            bookName,
-            chapterNumber,
-            verseNumber,
-            spreadIndex: 0,
-            portraitSide: 'left',
-            scrollRatio: 0,
-          },
+          lastRead: lastReadRef.current,
         },
         history: nextHistory,
         visitedChaptersByBook: {
@@ -160,19 +213,14 @@ export function useUserArchive() {
   }, []);
 
   const updateReadingPosition = useCallback(
-    (patch: { spreadIndex?: number; portraitSide?: 'left' | 'right'; scrollRatio?: number }) => {
-      setArchive((cur) => ({
-        ...cur,
-        settings: {
-          ...cur.settings,
-          lastRead: {
-            ...cur.settings.lastRead,
-            ...patch,
-          },
-        },
-      }));
+    (patch: Partial<LastReadPosition>) => {
+      lastReadRef.current = {
+        ...lastReadRef.current,
+        ...patch,
+      };
+      scheduleSave();
     },
-    [],
+    [scheduleSave],
   );
 
   const upsertHighlight = useCallback(
@@ -345,7 +393,7 @@ export function useUserArchive() {
     }));
   }, []);
 
-  const exportJson = useCallback(() => JSON.stringify(archive, null, 2), [archive]);
+  const exportJson = useCallback(() => JSON.stringify(buildSnapshot(), null, 2), [buildSnapshot]);
 
   const importJson = useCallback((raw: string): boolean => {
     try {
