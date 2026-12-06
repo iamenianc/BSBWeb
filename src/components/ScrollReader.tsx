@@ -244,6 +244,14 @@ export function ScrollReader({
     chapter: number;
     verse: number | null;
   } | null>(null);
+  const pagAnchorVerseRef = useRef<{ bookId: number; ch: number; v: number } | null>(null);
+  const scrollAnchorRef = useRef<{
+    bookId: number;
+    ch: number;
+    v: number;
+    offsetY: number;
+  } | null>(null);
+  const scrollReflowGuardRef = useRef(false);
   const prevSectionOffsetsRef = useRef<Map<number, number>>(new Map());
   const handledScrollNonceRef = useRef<number>(-1);
   const handledPaginatedKeyRef = useRef<string>('');
@@ -554,7 +562,7 @@ export function ScrollReader({
 
   // Compute live visible verse span inside Paginated view using cached O(log N) binary search
   const updatePaginatedSpan = useCallback(
-    (targetPageIdx: number, stepOverride?: number) => {
+    (targetPageIdx: number, stepOverride?: number, recordAnchor = true) => {
       const step = stepOverride ?? pageStep;
       const leftBound = targetPageIdx * step;
       const rightBound = leftBound + step - 8;
@@ -589,6 +597,9 @@ export function ScrollReader({
       }
 
       if (firstCh != null && firstV != null && lastCh != null && lastV != null) {
+        if (recordAnchor) {
+          pagAnchorVerseRef.current = { bookId: bookContent.book.id, ch: firstCh, v: firstV };
+        }
         if (firstCh === lastCh) {
           setPagVerseSpan(lastV > firstV ? `${firstCh}:${firstV}–${lastV}` : `${firstCh}:${firstV}`);
         } else {
@@ -609,9 +620,15 @@ export function ScrollReader({
           else break;
         }
         if (matchedCh != null) {
+          if (recordAnchor) {
+            pagAnchorVerseRef.current = { bookId: bookContent.book.id, ch: matchedCh, v: 1 };
+          }
           setPagActiveChapter(matchedCh);
           setPagVerseSpan(`${matchedCh}:1`);
         } else if (targetPageIdx === 0) {
+          if (recordAnchor) {
+            pagAnchorVerseRef.current = null;
+          }
           setPagActiveChapter(1);
           setPagVerseSpan('');
         }
@@ -742,13 +759,37 @@ export function ScrollReader({
       if (flow) flow.style.transition = 'none';
       setPageIndex(resolvedIdx);
       pageIndexRef.current = resolvedIdx;
-      updatePaginatedSpan(resolvedIdx, metrics.step);
+      updatePaginatedSpan(resolvedIdx, metrics.step, true);
+      if (pending.verse != null && pending.verse >= 1) {
+        pagAnchorVerseRef.current = {
+          bookId: bookContent.book.id,
+          ch: pending.chapter,
+          v: pending.verse,
+        };
+      }
       requestAnimationFrame(() => {
         if (pagFlowRef.current) pagFlowRef.current.style.transition = '';
       });
     } else {
+      const anchor = pagAnchorVerseRef.current;
+      if (anchor && anchor.bookId === bookContent.book.id) {
+        resolvedIdx = findPaginatedPageForLocation(anchor.ch, anchor.v, metrics.step, metrics.total);
+      }
+      const flow = pagFlowRef.current;
+      if (flow && resolvedIdx !== pageIndexRef.current) {
+        flow.style.transition = 'none';
+      }
       setPageIndex(resolvedIdx);
-      updatePaginatedSpan(resolvedIdx, metrics.step);
+      pageIndexRef.current = resolvedIdx;
+      updatePaginatedSpan(resolvedIdx, metrics.step, false);
+      if (resolvedIdx > 0) {
+        onPersistPosition(resolvedIdx, 0);
+      }
+      if (flow) {
+        requestAnimationFrame(() => {
+          if (pagFlowRef.current) pagFlowRef.current.style.transition = '';
+        });
+      }
     }
   }, [
     isPaginated,
@@ -757,6 +798,7 @@ export function ScrollReader({
     scrollNonce,
     findPaginatedPageForLocation,
     updatePaginatedSpan,
+    onPersistPosition,
   ]);
 
   useEffect(() => {
@@ -1367,22 +1409,31 @@ export function ScrollReader({
     const vTop = elRect.top + 8;
     const vBot = elRect.bottom - 36;
     const scopeNodes = visibleChapters && visibleChapters.length > 0 ? visibleChapters : [el];
-    let firstV: { ch: number; v: number } | null = null;
+    let firstV: { bookId: number; ch: number; v: number; top: number } | null = null;
     let lastV: { ch: number; v: number } | null = null;
     for (const scopeEl of scopeNodes) {
-      const vEls = scopeEl.querySelectorAll<HTMLElement>('[data-book-id][data-chapter][data-verse]');
+      const vEls = scopeEl.querySelectorAll<HTMLElement>('.scripture-seg[data-seg-book][data-seg-ch][data-seg-v]');
       for (const vel of vEls) {
         const r = vel.getBoundingClientRect();
         if (r.bottom >= vTop && r.top <= vBot) {
-          const ch = Number(vel.dataset.chapter);
-          const v = Number(vel.dataset.verse);
-          if (!Number.isFinite(ch) || !Number.isFinite(v)) continue;
-          if (!firstV) firstV = { ch, v };
+          const bId = Number(vel.dataset.segBook);
+          const ch = Number(vel.dataset.segCh);
+          const v = Number(vel.dataset.segV);
+          if (!Number.isFinite(bId) || !Number.isFinite(ch) || !Number.isFinite(v)) continue;
+          if (!firstV) firstV = { bookId: bId, ch, v, top: r.top };
           lastV = { ch, v };
         }
       }
     }
     if (firstV && lastV) {
+      if (!scrollReflowGuardRef.current) {
+        scrollAnchorRef.current = {
+          bookId: firstV.bookId,
+          ch: firstV.ch,
+          v: firstV.v,
+          offsetY: Math.max(0, Math.min(el.clientHeight - 40, firstV.top - elRect.top)),
+        };
+      }
       if (firstV.ch === lastV.ch) {
         setScrollVerseSpan(
           lastV.v > firstV.v ? `${firstV.ch}:${firstV.v}–${lastV.v}` : `${firstV.ch}:${firstV.v}`,
@@ -1441,7 +1492,14 @@ export function ScrollReader({
       }
       setPageIndex(targetPg);
       pageIndexRef.current = targetPg;
-      updatePaginatedSpan(targetPg, step);
+      updatePaginatedSpan(targetPg, step, true);
+      if (targetVerse != null && targetVerse >= 1) {
+        pagAnchorVerseRef.current = {
+          bookId: bookContent.book.id,
+          ch: chapterNumber,
+          v: targetVerse,
+        };
+      }
       if (targetPg > 0) {
         onPersistPosition(targetPg, 0);
       }
@@ -1540,6 +1598,60 @@ export function ScrollReader({
     pageStep,
     updatePaginatedSpan,
     checkInfiniteBounds,
+    updateVisibleScrollSpan,
+  ]);
+
+  // Preserve exact verse reading position in Scroll mode across font-size / layout reflows
+  useLayoutEffect(() => {
+    if (isPaginated) return;
+    const el = scrollerRef.current;
+    const anchor = scrollAnchorRef.current;
+    if (!el || !anchor) return;
+    if (restoredScrollKeyRef.current === '') return;
+
+    const findAnchor = () =>
+      el.querySelector<HTMLElement>(
+        `.scripture-seg[data-seg-book="${anchor.bookId}"][data-seg-ch="${anchor.ch}"][data-seg-v="${anchor.v}"]`,
+      );
+
+    const align = () => {
+      const node = findAnchor();
+      if (!node) return;
+      const elRect = el.getBoundingClientRect();
+      const nodeRect = node.getBoundingClientRect();
+      const destTop = Math.max(0, nodeRect.top - elRect.top + el.scrollTop - anchor.offsetY);
+      el.scrollTo({ top: destTop, behavior: 'auto' });
+    };
+
+    scrollReflowGuardRef.current = true;
+    align();
+    let r2 = 0;
+    const r1 = requestAnimationFrame(() => {
+      align();
+      r2 = requestAnimationFrame(() => {
+        align();
+        scrollReflowGuardRef.current = false;
+        updateVisibleScrollSpan(el);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(r1);
+      if (r2) cancelAnimationFrame(r2);
+      scrollReflowGuardRef.current = false;
+    };
+  }, [
+    isPaginated,
+    settings.fontSizeSp,
+    settings.lineHeightMultiplier,
+    settings.marginScale,
+    settings.windowWidthPercent,
+    settings.fontChoice,
+    settings.showSectionHeadings,
+    settings.showVerseNumbers,
+    settings.justifyText,
+    settings.chapterNumeralStyle,
+    isPhonePortrait,
+    isPhoneLandscape,
     updateVisibleScrollSpan,
   ]);
 
