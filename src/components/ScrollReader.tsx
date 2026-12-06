@@ -278,6 +278,7 @@ export function ScrollReader({
   const lastMeasuredSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
   const lastGestureAtRef = useRef<number>(0);
   const lastTapRef = useRef<{ time: number; x: number; y: number; count: number } | null>(null);
+  const dismissedFloatingAtRef = useRef<number>(0);
 
   const refSheetReqIdRef = useRef(0);
   const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -328,6 +329,52 @@ export function ScrollReader({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [copyFormatOpen, referenceSheet, activeSectionSummary, versePeek]);
+
+  // Absorb the click immediately following an outside-tap dismissal so it doesn't select text
+  useEffect(() => {
+    const onClickCapture = (e: MouseEvent) => {
+      if (performance.now() - dismissedFloatingAtRef.current > 400) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('.top-bar, .reader-bottom-dock, button, a, input, textarea, dialog')) {
+        return;
+      }
+      e.stopPropagation();
+    };
+    document.addEventListener('click', onClickCapture, true);
+    return () => document.removeEventListener('click', onClickCapture, true);
+  }, []);
+
+  // Dismiss floating notes/cards on outside tap/click
+  useEffect(() => {
+    if (!activeSectionSummary && !referenceSheet && !versePeek) return;
+
+    const isInsideInteractiveTarget = (target: HTMLElement | null): boolean =>
+      Boolean(
+        target?.closest(
+          '.floating-card, .scripture-section-heading__btn, .verse-marker, .right-gutter-stack, dialog',
+        ),
+      );
+
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (isInsideInteractiveTarget(target)) return;
+      dismissedFloatingAtRef.current = performance.now();
+      setActiveSectionSummary(null);
+      setReferenceSheet(null);
+      setVersePeek(null);
+    };
+
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [activeSectionSummary, referenceSheet, versePeek]);
+
+  // Dismiss transient floating cards when turning pages or switching books
+  useEffect(() => {
+    setActiveSectionSummary(null);
+    setVersePeek(null);
+  }, [pageIndex, bookContent.book.id]);
 
   const handleToggleSectionSummary = useCallback(
     (block: BlockEntity, bookName: string) => {
