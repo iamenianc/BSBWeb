@@ -160,6 +160,11 @@
   display: none;
 }
 
+.app-shell--phone-landscape .scroll-reader--edgeless {
+  padding-top: max(2px, env(safe-area-inset-top));
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
+}
+
 .app-shell--phone-landscape .top-bar__left {
   min-width: 0;
 }

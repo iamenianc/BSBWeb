@@ -283,10 +283,9 @@ export function App() {
   }, [toast, pendingUndo, toastPaused]);
 
   const handleStepFontSize = useCallback(
-    (nextSize: number, silent = false) => {
+    (nextSize: number, _silent = false) => {
       const clamped = Math.max(11, Math.min(38, Math.round(nextSize)));
       updateSettings((s) => (s.fontSizeSp === clamped ? s : { ...s, fontSizeSp: clamped }));
-      if (!silent) setToast(`Type size ${clamped} sp`);
     },
     [updateSettings],
   );

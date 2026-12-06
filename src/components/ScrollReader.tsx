@@ -2022,7 +2022,17 @@ export function ScrollReader({
     isPhonePortrait ? 26 : 36,
     Math.round(settings.marginScale * (isPhonePortrait ? 26 : 48)),
   );
-  const padY = Math.round(settings.marginScale * (isPhonePortrait ? 12 : 18));
+  const padY = Math.round(
+    settings.marginScale * (isPhonePortrait ? 34 : isPhoneLandscape ? 4 : 18),
+  );
+  const pagPadTop = isPhonePortrait
+    ? `calc(env(safe-area-inset-top) + ${padY}px)`
+    : `max(${(isPhoneLandscape ? 2 : 6) + padY}px, env(safe-area-inset-top))`;
+  const pagPadBottom = isPhonePortrait
+    ? `calc(env(safe-area-inset-bottom) + ${padY}px)`
+    : `max(${(isPhoneLandscape ? 2 : 6) + padY}px, env(safe-area-inset-bottom))`;
+  const scrollPadTop = (isPhonePortrait ? 12 : isPhoneLandscape ? 2 : 8) + padY;
+  const scrollPadBottom = (isPhonePortrait ? 20 : isPhoneLandscape ? 6 : 18) + padY;
   const isSelBookmarked = activeSelection
     ? archive.bookmarks.some(
         (b) =>
@@ -2071,8 +2081,8 @@ export function ScrollReader({
             className="paginated-sheet"
             style={{
               maxWidth: isTwoCol ? `min(100%, ${widthPct}vw)` : `min(100%, ${Math.max(55, widthPct)}vw)`,
-              paddingTop: `max(${6 + padY}px, env(safe-area-inset-top))`,
-              paddingBottom: `max(${6 + padY}px, env(safe-area-inset-bottom))`,
+              paddingTop: pagPadTop,
+              paddingBottom: pagPadBottom,
               paddingLeft: `${pagPadX}px`,
               paddingRight: `${pagPadX}px`,
             }}
@@ -2127,8 +2137,8 @@ export function ScrollReader({
             className="scroll-reader__column"
             style={{
               maxWidth: `min(100%, ${widthPct}vw)`,
-              paddingTop: `${8 + padY}px`,
-              paddingBottom: `${18 + padY}px`,
+              paddingTop: `${scrollPadTop}px`,
+              paddingBottom: `${scrollPadBottom}px`,
               paddingLeft: `${scrollPadX}px`,
               paddingRight: `${scrollPadX}px`,
               fontSize: `${settings.fontSizeSp}px`,
