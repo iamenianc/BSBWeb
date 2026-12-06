@@ -163,3 +163,36 @@ export function IconPen({ size = 16, className }: IconProps) {
     </svg>
   );
 }
+
+export function IconMaximize({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <polyline points="15 4 20 4 20 9" />
+      <polyline points="9 20 4 20 4 15" />
+      <line x1="20" y1="4" x2="14" y2="10" />
+      <line x1="4" y1="20" x2="10" y2="14" />
+    </svg>
+  );
+}
+
+export function IconMinimize({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <polyline points="4 14 10 14 10 20" />
+      <polyline points="20 10 14 10 14 4" />
+      <line x1="14" y1="10" x2="20" y2="4" />
+      <line x1="4" y1="20" x2="10" y2="14" />
+    </svg>
+  );
+}
+
+export function IconMenu({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <line x1="4" y1="7" x2="20" y2="7" />
+      <line x1="4" y1="12" x2="20" y2="12" />
+      <line x1="4" y1="17" x2="20" y2="17" />
+    </svg>
+  );
+}
+

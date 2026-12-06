@@ -21,6 +21,7 @@ import {
 } from '../data/models';
 import { resolveSegmentCharRange, tokenizeWords } from '../data/wordAnchor';
 import type { BsbPalette } from '../theme/palettes';
+import { isMobilePortraitViewport, useViewportFlags } from '../utils/viewport';
 import {
   IconArchive,
   IconChevronDown,
@@ -68,6 +69,7 @@ interface ScrollReaderProps {
   palette: BsbPalette;
   archive: WebUserArchive;
   activeSelection: ActiveTextSelection | null;
+  cleanFullscreen?: boolean;
   navRef?: React.MutableRefObject<ReaderNavHandle | null>;
   onClearOmittedNotice: () => void;
   onSelectVerseWord: (bookId: number, chapter: number, verse: number, wordIdx: number) => void;
@@ -141,15 +143,6 @@ const POETRY_HEADING_CODES = new Set(['JOB', 'PSA', 'PRO', 'ECC', 'SNG']);
 const PROSE_NUMERAL_EXCLUDED_STYLES = new Set(['d', 'ms', 'mr', 'qa', 'sp']);
 const HISTORICAL_PREFIX_CODES = new Set(['1SA', '2SA', '1KI', '2KI', '1CH', '2CH']);
 const EYEBROW_IS_TITLE_CODES = new Set(['ACT', 'REV']);
-
-function isMobilePortraitViewport(): boolean {
-  if (typeof window === 'undefined') return false;
-  const portrait =
-    window.matchMedia('(orientation: portrait)').matches || window.innerHeight > window.innerWidth;
-  if (!portrait) return false;
-  const coarse = window.matchMedia('(pointer: coarse)').matches;
-  return coarse ? window.innerWidth <= 900 : window.innerWidth <= 640;
-}
 
 function resolveBookTitleHeader(book: BookEntity): { eyebrow: string | null; mainTitle: string } {
   const code = book.code.toUpperCase();
@@ -231,6 +224,7 @@ export function ScrollReader({
   palette,
   archive,
   activeSelection,
+  cleanFullscreen = false,
   navRef,
   onClearOmittedNotice,
   onSelectVerseWord,
@@ -258,6 +252,7 @@ export function ScrollReader({
   onStepFontSize,
 }: ScrollReaderProps) {
   const isPaginated = settings.readingMode === 'PAGINATED';
+  const { isPhonePortrait, isPhoneLandscape } = useViewportFlags();
   const effectiveLoadedBooks = useMemo(
     () => (loadedBooks.length > 0 ? loadedBooks : [bookContent]),
     [loadedBooks, bookContent],
@@ -698,6 +693,9 @@ export function ScrollReader({
     settings.chapterNumeralStyle,
     archive.notes.length,
     collapsedNotes,
+    cleanFullscreen,
+    isPhonePortrait,
+    isPhoneLandscape,
   ]);
 
   const triggerTurn3D = useCallback(
@@ -1773,8 +1771,11 @@ export function ScrollReader({
     setScrubChapterIndex(null);
   };
 
-  const widthPct = Math.max(40, Math.min(100, settings.windowWidthPercent ?? 70));
-  const padX = Math.round(22 + settings.marginScale * 26);
+  const widthPct =
+    isPhonePortrait || (cleanFullscreen && isPhoneLandscape)
+      ? 100
+      : Math.max(40, Math.min(100, settings.windowWidthPercent ?? 70));
+  const padX = Math.round(settings.marginScale * 48);
   const isSelBookmarked = activeSelection
     ? archive.bookmarks.some(
         (b) =>
@@ -1913,6 +1914,8 @@ export function ScrollReader({
             className="scroll-reader__column"
             style={{
               maxWidth: `min(100%, ${widthPct}vw)`,
+              paddingLeft: `${padX}px`,
+              paddingRight: `${padX}px`,
               fontSize: `${settings.fontSizeSp}px`,
               lineHeight: settings.lineHeightMultiplier,
             }}
@@ -1949,8 +1952,38 @@ export function ScrollReader({
       {/* Minimal Bottom Dock: Live Verse Span + Scrubber */}
       <footer className="reader-bottom-dock" aria-label="Reading position and chapter scrubber">
         <span className="reader-bottom-dock__span">
-          {isPaginated ? `${bookContent.book.name} ${pagActiveChapter}` : scrollVerseSpan}
+          {isPaginated
+            ? cleanFullscreen
+              ? `${bookContent.book.shortName} ${pagVerseSpan}`
+              : `${bookContent.book.name} ${pagActiveChapter}`
+            : scrollVerseSpan}
         </span>
+
+        {isPaginated && cleanFullscreen && (
+          <div className="paginated-sheet__pager reader-bottom-dock__pager">
+            <button
+              type="button"
+              className="editorial-btn editorial-btn--compact"
+              onClick={goPrevPage}
+              disabled={atBibleStart}
+              aria-label="Previous page"
+            >
+              <IconChevronLeft size={14} />
+            </button>
+            <span className="paginated-sheet__folio">
+              {pageIndex + 1} / {pageCount}
+            </span>
+            <button
+              type="button"
+              className="editorial-btn editorial-btn--compact"
+              onClick={goNextPage}
+              disabled={atBibleEnd}
+              aria-label="Next page"
+            >
+              <IconChevronRight size={14} />
+            </button>
+          </div>
+        )}
 
         {scrubberChapters.length > 1 && (
           <div className="bible-scrubber-bar">

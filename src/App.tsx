@@ -4,6 +4,9 @@ import {
   IconBooks,
   IconChevronDown,
   IconCodex,
+  IconMaximize,
+  IconMenu,
+  IconMinimize,
   IconReturn,
   IconScroll,
   IconSearch,
@@ -33,6 +36,7 @@ import {
 import { useUserArchive } from './data/userStore';
 import { FONTS, PALETTES, applyPaletteToDocument } from './theme/palettes';
 import { ThreeStage, type ThreeStageHandle } from './three/ThreeStage';
+import { isPhoneLandscapeViewport, useViewportFlags } from './utils/viewport';
 
 type UndoAction =
   | { kind: 'highlight'; label: string; item: HighlightItem }
@@ -132,6 +136,30 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [pendingUndo, setPendingUndo] = useState<UndoAction | null>(null);
   const [toastPaused, setToastPaused] = useState(false);
+
+  // Clean full-screen display mode (auto-enabled on phone in wide/landscape orientation)
+  const { isPhoneLandscape } = useViewportFlags();
+  const [cleanFullscreen, setCleanFullscreen] = useState<boolean>(() =>
+    isPhoneLandscapeViewport(),
+  );
+  const [chromeRevealed, setChromeRevealed] = useState<boolean>(false);
+  const autoFullscreenRef = useRef<boolean>(isPhoneLandscapeViewport());
+  const prevPhoneLandscapeRef = useRef<boolean>(isPhoneLandscapeViewport());
+
+  useEffect(() => {
+    if (isPhoneLandscape && !prevPhoneLandscapeRef.current) {
+      autoFullscreenRef.current = true;
+      setCleanFullscreen(true);
+      setChromeRevealed(false);
+    } else if (!isPhoneLandscape && prevPhoneLandscapeRef.current) {
+      if (autoFullscreenRef.current) {
+        autoFullscreenRef.current = false;
+        setCleanFullscreen(false);
+        setChromeRevealed(false);
+      }
+    }
+    prevPhoneLandscapeRef.current = isPhoneLandscape;
+  }, [isPhoneLandscape]);
 
   useEffect(() => {
     if ((!toast && !pendingUndo) || toastPaused) return;
@@ -524,6 +552,12 @@ export function App() {
 
       if (k === 'Escape') {
         if (activeSelection) setActiveSelection(null);
+        else if (backMenuOpen) setBackMenuOpen(false);
+        else if (cleanFullscreen && chromeRevealed) setChromeRevealed(false);
+        else if (cleanFullscreen && !isPhoneLandscape) {
+          autoFullscreenRef.current = false;
+          setCleanFullscreen(false);
+        }
       } else if (k === '/') {
         e.preventDefault();
         setSearchOpen(true);
@@ -536,6 +570,16 @@ export function App() {
           ...s,
           readingMode: s.readingMode === 'PAGINATED' ? 'SCROLL' : 'PAGINATED',
         }));
+      } else if (lower === 'f') {
+        e.preventDefault();
+        autoFullscreenRef.current = false;
+        if (cleanFullscreen) {
+          setCleanFullscreen(false);
+          setChromeRevealed(false);
+        } else {
+          setCleanFullscreen(true);
+          setChromeRevealed(false);
+        }
       } else if (lower === 't') {
         e.preventDefault();
         setSettingsOpen(true);
@@ -591,6 +635,10 @@ export function App() {
     archiveOpen,
     settingsOpen,
     activeSelection,
+    backMenuOpen,
+    cleanFullscreen,
+    chromeRevealed,
+    isPhoneLandscape,
     settings.readingMode,
     settings.fontSizeSp,
     updateSettings,
@@ -720,7 +768,9 @@ export function App() {
   }, [activeSelection, settings.copyFormat]);
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell${cleanFullscreen ? ' app-shell--fullscreen' : ''}${chromeRevealed ? ' app-shell--chrome-revealed' : ''}${isPhoneLandscape ? ' app-shell--phone-landscape' : ''}`}
+    >
       {/* Pure Three.js Atmospheric Light & 3D Transition Animation Stage (Zero 3D books/pages) */}
       <ThreeStage
         palette={palette}
@@ -733,6 +783,18 @@ export function App() {
       <a href="#main-content" className="skip-link visually-hidden">
         Skip to content
       </a>
+
+      {cleanFullscreen && !chromeRevealed && (
+        <button
+          type="button"
+          className="fullscreen-menu-reveal"
+          aria-label="Show menus"
+          title="Show menus"
+          onClick={() => setChromeRevealed(true)}
+        >
+          <IconMenu size={16} />
+        </button>
+      )}
 
       {/* Minimal Architectural Header */}
       <header className="top-bar">
@@ -858,6 +920,41 @@ export function App() {
           >
             <IconType size={18} />
           </button>
+
+          <button
+            type="button"
+            className={`icon-btn ${cleanFullscreen ? 'is-active' : ''}`}
+            aria-pressed={cleanFullscreen}
+            aria-label={
+              cleanFullscreen
+                ? isPhoneLandscape
+                  ? 'Hide menus'
+                  : 'Exit full screen'
+                : 'Clean full-screen reading'
+            }
+            title={
+              cleanFullscreen
+                ? isPhoneLandscape
+                  ? 'Hide menus'
+                  : 'Exit full screen (F)'
+                : 'Clean full screen (F)'
+            }
+            onClick={() => {
+              if (!cleanFullscreen) {
+                autoFullscreenRef.current = false;
+                setCleanFullscreen(true);
+                setChromeRevealed(false);
+              } else if (isPhoneLandscape) {
+                setChromeRevealed(false);
+              } else {
+                autoFullscreenRef.current = false;
+                setCleanFullscreen(false);
+                setChromeRevealed(false);
+              }
+            }}
+          >
+            {cleanFullscreen ? <IconMinimize size={18} /> : <IconMaximize size={18} />}
+          </button>
         </div>
       </header>
 
@@ -887,6 +984,7 @@ export function App() {
             palette={palette}
             archive={archive}
             activeSelection={activeSelection}
+            cleanFullscreen={cleanFullscreen}
             navRef={readerNavRef}
             onClearOmittedNotice={() => setOmittedNotice(null)}
             onSelectVerseWord={handleSelectVerseWord}

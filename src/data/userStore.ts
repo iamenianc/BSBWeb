@@ -32,6 +32,10 @@ function normalizeArchive(raw: unknown): WebUserArchive {
       ...DEFAULT_SETTINGS,
       ...rawSettings,
       readingMode,
+      marginScale:
+        typeof rawSettings.marginScale === 'number' && Number.isFinite(rawSettings.marginScale)
+          ? Math.max(0, Math.min(2.25, Number(rawSettings.marginScale.toFixed(2))))
+          : DEFAULT_SETTINGS.marginScale,
       windowWidthPercent:
         typeof rawSettings.windowWidthPercent === 'number' &&
         Number.isFinite(rawSettings.windowWidthPercent)

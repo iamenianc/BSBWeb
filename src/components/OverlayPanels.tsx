@@ -15,6 +15,7 @@ import type {
   WebUserArchive,
 } from '../data/models';
 import { FONT_LIST, THEME_LIST } from '../theme/palettes';
+import { useViewportFlags } from '../utils/viewport';
 import { IconClose } from './Icons';
 
 function useMediaMatches(query: string): boolean {
@@ -931,200 +932,163 @@ export function DisplaySettingsDialog({
   onImportJson,
   onClose,
 }: DisplaySettingsDialogProps) {
-  const [activeTab, setActiveTab] = useState<'TYPE' | 'PAPER' | 'READING'>('TYPE');
   const isPaginated = settings.readingMode === 'PAGINATED';
   const isTouch = useMediaMatches('(pointer: coarse)');
+  const { isPhonePortrait } = useViewportFlags();
   const reducedMotion = useMediaMatches('(prefers-reduced-motion: reduce)');
   const isLargePrint = settings.fontSizeSp >= 24;
 
   return (
     <ModalDialog open={open} title="Display & Typography" onClose={onClose} wide>
-      <div
-        className="display-sheet-tabs"
-        role="tablist"
-        aria-label="Display settings sections"
-        onKeyDown={(e) => {
-          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-          const order = ['TYPE', 'PAPER', 'READING'] as const;
-          const idx = order.indexOf(activeTab);
-          const next =
-            order[(idx + (e.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length];
-          e.preventDefault();
-          setActiveTab(next);
-          const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-          btns[order.indexOf(next)]?.focus();
-        }}
-      >
-        {(
-          [
-            ['TYPE', 'Type'],
-            ['PAPER', 'Paper'],
-            ['READING', 'Reading'],
-          ] as const
-        ).map(([tabKey, label]) => (
-          <button
-            key={tabKey}
-            type="button"
-            role="tab"
-            tabIndex={activeTab === tabKey ? 0 : -1}
-            aria-selected={activeTab === tabKey}
-            className={`display-sheet-tab ${activeTab === tabKey ? 'is-active' : ''}`}
-            onClick={() => setActiveTab(tabKey)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <div className="display-settings-single">
+        <div className="settings-section">
+          <h2 className="settings-label">Typeface</h2>
+          <div className="font-grid">
+            {FONT_LIST.map((f) => (
+              <button
+                key={f.choice}
+                type="button"
+                className={`font-tile ${settings.fontChoice === f.choice ? 'is-active' : ''}`}
+                style={{ fontFamily: f.cssFamily }}
+                onClick={() => onUpdate((s) => ({ ...s, fontChoice: f.choice }))}
+              >
+                <strong>{f.label}</strong>
+                <small>{f.subtitle}</small>
+              </button>
+            ))}
+          </div>
+        </div>
 
-      {activeTab === 'TYPE' && (
-        <>
-          <div className="settings-section">
-            <h2 className="settings-label">Typeface</h2>
-            <div className="font-grid">
-              {FONT_LIST.map((f) => (
-                <button
-                  key={f.choice}
-                  type="button"
-                  className={`font-tile ${settings.fontChoice === f.choice ? 'is-active' : ''}`}
-                  style={{ fontFamily: f.cssFamily }}
-                  onClick={() => onUpdate((s) => ({ ...s, fontChoice: f.choice }))}
-                >
-                  <strong>{f.label}</strong>
-                  <small>{f.subtitle}</small>
-                </button>
-              ))}
+        <div className="settings-section settings-sliders">
+          <div className="slider-control">
+            <div className="slider-control__head">
+              <span>
+                Type Size
+                {isLargePrint && <em className="large-print-tag">Large-Print</em>}
+              </span>
+              <span className="slider-control__val">{settings.fontSizeSp} sp</span>
+            </div>
+            <div className="slider-control__track">
+              <button
+                type="button"
+                className="editorial-btn editorial-btn--compact stepper-btn"
+                aria-label="Decrease type size"
+                onClick={() =>
+                  onUpdate((s) => ({ ...s, fontSizeSp: Math.max(11, s.fontSizeSp - 1) }))
+                }
+              >
+                −
+              </button>
+              <input
+                type="range"
+                min={11}
+                max={38}
+                step={1}
+                value={settings.fontSizeSp}
+                onChange={(e) => onUpdate((s) => ({ ...s, fontSizeSp: Number(e.target.value) }))}
+              />
+              <button
+                type="button"
+                className="editorial-btn editorial-btn--compact stepper-btn"
+                aria-label="Increase type size"
+                onClick={() =>
+                  onUpdate((s) => ({ ...s, fontSizeSp: Math.min(38, s.fontSizeSp + 1) }))
+                }
+              >
+                +
+              </button>
             </div>
           </div>
 
-          <div className="settings-section settings-sliders">
-            <div className="slider-control">
-              <div className="slider-control__head">
-                <span>
-                  Type Size
-                  {isLargePrint && <em className="large-print-tag">Large-Print</em>}
-                </span>
-                <span className="slider-control__val">{settings.fontSizeSp} sp</span>
-              </div>
-              <div className="slider-control__track">
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact stepper-btn"
-                  aria-label="Decrease type size"
-                  onClick={() =>
-                    onUpdate((s) => ({ ...s, fontSizeSp: Math.max(11, s.fontSizeSp - 1) }))
-                  }
-                >
-                  −
-                </button>
-                <input
-                  type="range"
-                  min={11}
-                  max={38}
-                  step={1}
-                  value={settings.fontSizeSp}
-                  onChange={(e) => onUpdate((s) => ({ ...s, fontSizeSp: Number(e.target.value) }))}
-                />
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact stepper-btn"
-                  aria-label="Increase type size"
-                  onClick={() =>
-                    onUpdate((s) => ({ ...s, fontSizeSp: Math.min(38, s.fontSizeSp + 1) }))
-                  }
-                >
-                  +
-                </button>
-              </div>
+          <div className="slider-control">
+            <div className="slider-control__head">
+              <span>Line Spacing</span>
+              <span className="slider-control__val">{settings.lineHeightMultiplier.toFixed(2)}×</span>
             </div>
-
-            <div className="slider-control">
-              <div className="slider-control__head">
-                <span>Line Spacing</span>
-                <span className="slider-control__val">{settings.lineHeightMultiplier.toFixed(2)}×</span>
-              </div>
-              <div className="slider-control__track">
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact stepper-btn"
-                  aria-label="Decrease line spacing"
-                  onClick={() =>
-                    onUpdate((s) => ({
-                      ...s,
-                      lineHeightMultiplier: Math.max(1.15, Number((s.lineHeightMultiplier - 0.05).toFixed(2))),
-                    }))
-                  }
-                >
-                  −
-                </button>
-                <input
-                  type="range"
-                  min={1.15}
-                  max={2.25}
-                  step={0.05}
-                  value={settings.lineHeightMultiplier}
-                  onChange={(e) =>
-                    onUpdate((s) => ({ ...s, lineHeightMultiplier: Number(e.target.value) }))
-                  }
-                />
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact stepper-btn"
-                  aria-label="Increase line spacing"
-                  onClick={() =>
-                    onUpdate((s) => ({
-                      ...s,
-                      lineHeightMultiplier: Math.min(2.25, Number((s.lineHeightMultiplier + 0.05).toFixed(2))),
-                    }))
-                  }
-                >
-                  +
-                </button>
-              </div>
+            <div className="slider-control__track">
+              <button
+                type="button"
+                className="editorial-btn editorial-btn--compact stepper-btn"
+                aria-label="Decrease line spacing"
+                onClick={() =>
+                  onUpdate((s) => ({
+                    ...s,
+                    lineHeightMultiplier: Math.max(1.15, Number((s.lineHeightMultiplier - 0.05).toFixed(2))),
+                  }))
+                }
+              >
+                −
+              </button>
+              <input
+                type="range"
+                min={1.15}
+                max={2.25}
+                step={0.05}
+                value={settings.lineHeightMultiplier}
+                onChange={(e) =>
+                  onUpdate((s) => ({ ...s, lineHeightMultiplier: Number(e.target.value) }))
+                }
+              />
+              <button
+                type="button"
+                className="editorial-btn editorial-btn--compact stepper-btn"
+                aria-label="Increase line spacing"
+                onClick={() =>
+                  onUpdate((s) => ({
+                    ...s,
+                    lineHeightMultiplier: Math.min(2.25, Number((s.lineHeightMultiplier + 0.05).toFixed(2))),
+                  }))
+                }
+              >
+                +
+              </button>
             </div>
+          </div>
 
-            <div className="slider-control">
-              <div className="slider-control__head">
-                <span>{isPaginated ? 'Page Margins' : 'Column Margins'}</span>
-                <span className="slider-control__val">{Math.round(settings.marginScale * 100)}%</span>
-              </div>
-              <div className="slider-control__track">
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact stepper-btn"
-                  aria-label="Decrease margins"
-                  onClick={() =>
-                    onUpdate((s) => ({
-                      ...s,
-                      marginScale: Math.max(0.25, Number((s.marginScale - 0.1).toFixed(2))),
-                    }))
-                  }
-                >
-                  −
-                </button>
-                <input
-                  type="range"
-                  min={0.25}
-                  max={2.25}
-                  step={0.05}
-                  value={settings.marginScale}
-                  onChange={(e) => onUpdate((s) => ({ ...s, marginScale: Number(e.target.value) }))}
-                />
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact stepper-btn"
-                  aria-label="Increase margins"
-                  onClick={() =>
-                    onUpdate((s) => ({
-                      ...s,
-                      marginScale: Math.min(2.25, Number((s.marginScale + 0.1).toFixed(2))),
-                    }))
-                  }
-                >
-                  +
-                </button>
-              </div>
+          <div className="slider-control">
+            <div className="slider-control__head">
+              <span>{isPaginated ? 'Page Margins' : 'Column Margins'}</span>
+              <span className="slider-control__val">{Math.round(settings.marginScale * 100)}%</span>
             </div>
+            <div className="slider-control__track">
+              <button
+                type="button"
+                className="editorial-btn editorial-btn--compact stepper-btn"
+                aria-label="Decrease margins"
+                onClick={() =>
+                  onUpdate((s) => ({
+                    ...s,
+                    marginScale: Math.max(0, Number((s.marginScale - 0.1).toFixed(2))),
+                  }))
+                }
+              >
+                −
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={2.25}
+                step={0.05}
+                value={settings.marginScale}
+                onChange={(e) => onUpdate((s) => ({ ...s, marginScale: Number(e.target.value) }))}
+              />
+              <button
+                type="button"
+                className="editorial-btn editorial-btn--compact stepper-btn"
+                aria-label="Increase margins"
+                onClick={() =>
+                  onUpdate((s) => ({
+                    ...s,
+                    marginScale: Math.min(2.25, Number((s.marginScale + 0.1).toFixed(2))),
+                  }))
+                }
+              >
+                +
+              </button>
+            </div>
+          </div>
 
+          {!isPhonePortrait && (
             <div className="slider-control">
               <div className="slider-control__head">
                 <span>Window Width</span>
@@ -1170,25 +1134,22 @@ export function DisplaySettingsDialog({
                 </button>
               </div>
             </div>
-          </div>
+          )}
+        </div>
 
-          <div className="settings-section settings-toggles">
-            <label className="toggle-row">
-              <input
-                type="checkbox"
-                checked={settings.justifyText}
-                onChange={(e) => onUpdate((s) => ({ ...s, justifyText: e.target.checked }))}
-              />
-              <span>{isPaginated ? 'Justify prose columns' : 'Justify prose paragraphs'}</span>
-            </label>
-          </div>
-        </>
-      )}
+        <div className="settings-section settings-toggles">
+          <label className="toggle-row">
+            <input
+              type="checkbox"
+              checked={settings.justifyText}
+              onChange={(e) => onUpdate((s) => ({ ...s, justifyText: e.target.checked }))}
+            />
+            <span>{isPaginated ? 'Justify prose columns' : 'Justify prose paragraphs'}</span>
+          </label>
+        </div>
 
-      {activeTab === 'PAPER' && (
-        <>
-          <div className="settings-section">
-            <h2 className="settings-label">Paper Palette</h2>
+        <div className="settings-section">
+          <h2 className="settings-label">Paper Palette</h2>
             <div className="theme-grid">
               {THEME_LIST.map((t) => (
                 <button
@@ -1310,11 +1271,6 @@ export function DisplaySettingsDialog({
               </p>
             )}
           </div>
-        </>
-      )}
-
-      {activeTab === 'READING' && (
-        <>
           <div className="settings-section">
             <h2 className="settings-label">Reading Mode</h2>
             <div className="segmented-group">
@@ -1456,7 +1412,7 @@ export function DisplaySettingsDialog({
                 <code>[</code> / <code>]</code> chapters · <code>+</code> / <code>-</code> /{' '}
                 <code>0</code> text size · <code>/</code> or <code>Ctrl+K</code> search ·{' '}
                 <code>B</code> books · <code>A</code> archive · <code>M</code> switch to Scroll ·{' '}
-                <code>T</code> settings.
+                <code>F</code> full screen · <code>T</code> settings.
               </p>
             ) : (
               <p className="shortcuts-hint">
@@ -1464,12 +1420,11 @@ export function DisplaySettingsDialog({
                 <code>[</code> / <code>]</code> steps chapters · <code>+</code> / <code>-</code> /{' '}
                 <code>0</code> text size · <code>/</code> or <code>Ctrl+K</code> search ·{' '}
                 <code>B</code> books · <code>A</code> archive · <code>M</code> switch to Pages ·{' '}
-                <code>T</code> settings.
+                <code>F</code> full screen · <code>T</code> settings.
               </p>
             )}
           </div>
-        </>
-      )}
+      </div>
     </ModalDialog>
   );
 }
