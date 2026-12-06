@@ -244,6 +244,7 @@ export class AmbientStage {
   private fxCleared = true;
   private isCoarsePointer: boolean;
   private lastBgFrameAt = 0;
+  private lastAnimAt = 0;
   private bgDirty = true;
 
   constructor(
@@ -601,7 +602,7 @@ export class AmbientStage {
     const ny = -(e.clientY / h) * 2 + 1;
     this.pointer.set(nx, ny);
     if (this.parallaxEnabled && !this.reducedMotion) {
-      this.backdropUniforms.uLightPos.value.set(0.5 + nx * 0.16, 0.55 + ny * 0.14);
+      this.backdropUniforms.uLightPos.value.set(0.5 + nx * 0.28, 0.55 + ny * 0.24);
       this.bgDirty = true;
       this.scheduleFrame();
     }
@@ -617,48 +618,53 @@ export class AmbientStage {
     if (this.disposed || document.hidden) return;
 
     const now = performance.now();
+    const dt = this.lastAnimAt > 0 ? Math.min(0.05, (now - this.lastAnimAt) / 1000) : 1 / 60;
+    this.lastAnimAt = now;
     const t = now * 0.001;
     this.backdropUniforms.uTime.value = t;
 
     const parallaxActive = this.parallaxEnabled && !this.reducedMotion && !this.isCoarsePointer;
+    const scrollParallax = this.parallaxEnabled && !this.reducedMotion ? this.scrollFactor : 0;
     const targetX = parallaxActive ? this.pointer.x : 0;
     const targetY = parallaxActive ? this.pointer.y : 0;
     const dx = targetX - this.smoothPointer.x;
     const dy = targetY - this.smoothPointer.y;
     const pointerMoving = Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001;
     if (pointerMoving) {
-      this.smoothPointer.x += dx * 0.08;
-      this.smoothPointer.y += dy * 0.08;
+      const lerpAlpha = 1 - Math.exp(-dt * 6.5);
+      this.smoothPointer.x += dx * lerpAlpha;
+      this.smoothPointer.y += dy * lerpAlpha;
       this.bgDirty = true;
     }
 
-    this.camera.position.x = this.smoothPointer.x * 0.24;
-    this.camera.position.y = this.smoothPointer.y * 0.16 - this.scrollFactor * 0.12;
+    this.camera.position.x = this.smoothPointer.x * 0.55;
+    this.camera.position.y = this.smoothPointer.y * 0.38 - scrollParallax * 0.36;
     this.camera.lookAt(0, 0, 0);
 
-    this.fxCamera.position.x = this.smoothPointer.x * 0.28;
-    this.fxCamera.position.y = this.smoothPointer.y * 0.18 - this.scrollFactor * 0.14;
+    this.fxCamera.position.x = this.smoothPointer.x * 0.82;
+    this.fxCamera.position.y = this.smoothPointer.y * 0.54 - scrollParallax * 0.58;
     this.fxCamera.lookAt(0, 0, 0);
 
     if (this.motesPoints.visible) {
-      this.breezeOffsetX += this.breezeVelX;
-      this.breezeVelX *= 0.92;
-      this.breezeOffsetX *= 0.96;
+      const decayScale = dt * 60;
+      this.breezeOffsetX += this.breezeVelX * decayScale;
+      this.breezeVelX *= Math.pow(0.92, decayScale);
+      this.breezeOffsetX *= Math.pow(0.96, decayScale);
 
-      this.motesPoints.rotation.y = Math.sin(t * 0.09) * 0.06 + this.smoothPointer.x * 0.04;
+      this.motesPoints.rotation.y = Math.sin(t * 0.09) * 0.06 + this.smoothPointer.x * 0.09;
       this.motesPoints.position.x = this.breezeOffsetX * 0.7;
-      this.motesPoints.position.y = Math.sin(t * 0.24) * 0.08 - this.scrollFactor * 0.16;
+      this.motesPoints.position.y = Math.sin(t * 0.24) * 0.08 - scrollParallax * 0.42;
 
       if (this.fxMotesPoints.visible) {
         this.fxMotesPoints.rotation.y =
-          Math.sin(t * 0.11 + 1.2) * 0.07 + this.smoothPointer.x * 0.06;
+          Math.sin(t * 0.11 + 1.2) * 0.07 + this.smoothPointer.x * 0.14;
         this.fxMotesPoints.position.x = this.breezeOffsetX * 1.3;
-        this.fxMotesPoints.position.y = Math.cos(t * 0.28) * 0.09 - this.scrollFactor * 0.22;
+        this.fxMotesPoints.position.y = Math.cos(t * 0.28) * 0.09 - scrollParallax * 0.68;
       }
     }
 
     if (this.sweepActive) {
-      this.sweepProgress += 0.036;
+      this.sweepProgress += dt / 0.68;
       if (this.sweepProgress >= 1) {
         this.sweepActive = false;
         this.sweepMesh.visible = false;
@@ -669,7 +675,7 @@ export class AmbientStage {
     }
 
     if (this.rippleActive) {
-      this.rippleProgress += 0.024;
+      this.rippleProgress += dt / 0.95;
       if (this.rippleProgress >= 1) {
         this.rippleActive = false;
         this.rippleMesh.visible = false;

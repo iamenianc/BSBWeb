@@ -345,7 +345,7 @@ body,
   height: 100%;
   column-fill: auto;
   will-change: transform;
-  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .paginated-flow.is-instant {

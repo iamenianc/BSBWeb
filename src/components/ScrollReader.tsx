@@ -814,19 +814,19 @@ export function ScrollReader({
       if (!isCoarse && target && typeof target.animate === 'function') {
         sheetAnimRef.current?.cancel();
         if (kind === 'page') {
-          const tilt = -dir * 8.5;
-          const shiftX = -dir * 12;
+          const tilt = -dir * 6.5;
+          const shiftX = -dir * 14;
           const anim = target.animate(
             [
               { transform: 'perspective(1500px) rotateY(0deg) translate3d(0, 0, 0) scale(1)' },
               {
-                transform: `perspective(1500px) rotateY(${tilt}deg) translate3d(${shiftX}px, 0, -28px) scale(0.99)`,
-                offset: 0.34,
+                transform: `perspective(1500px) rotateY(${tilt}deg) translate3d(${shiftX}px, 0, -24px) scale(0.992)`,
+                offset: 0.36,
               },
               { transform: 'perspective(1500px) rotateY(0deg) translate3d(0, 0, 0) scale(1)' },
             ],
             {
-              duration: 360,
+              duration: 500,
               easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
             },
           );
@@ -839,12 +839,12 @@ export function ScrollReader({
           };
         } else {
           const startX = dir * 68;
-          const startRot = -dir * 13;
+          const startRot = -dir * 11;
           const anim = target.animate(
             [
               {
-                opacity: 0.35,
-                transform: `perspective(1500px) translate3d(${startX}px, 0, -90px) rotateY(${startRot}deg) scale(0.97)`,
+                opacity: 0.55,
+                transform: `perspective(1500px) translate3d(${startX}px, 0, -80px) rotateY(${startRot}deg) scale(0.975)`,
               },
               {
                 opacity: 1,
@@ -852,7 +852,7 @@ export function ScrollReader({
               },
             ],
             {
-              duration: 420,
+              duration: 600,
               easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
             },
           );
@@ -874,11 +874,11 @@ export function ScrollReader({
         const anim = sheen.animate(
           [
             { opacity: 0, transform: `translate3d(${fromX}, 0, 0)` },
-            { opacity: 1, transform: 'translate3d(0, 0, 0)', offset: 0.35 },
+            { opacity: 0.42, transform: 'translate3d(0, 0, 0)', offset: 0.38 },
             { opacity: 0, transform: `translate3d(${toX}, 0, 0)` },
           ],
           {
-            duration: kind === 'chapter' ? 420 : 340,
+            duration: kind === 'chapter' ? 600 : 500,
             easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           },
         );
