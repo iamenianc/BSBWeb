@@ -54,7 +54,7 @@
 | `src/data/wordAnchor.ts` | Word tokenization (`tokenizeWords`), quote extraction (`buildWordAnchor`), and multi-segment character-range resolution. |
 | `src/workers/searchWorker.ts` | Module Web Worker that fetches/parses `search_verses.tsv` off the main thread and scores matches by phrase, word-boundary, term-order, and brevity relevance. |
 | `src/theme/palettes.ts` | Single source of truth for 8 color palettes, 4 highlight pigments, 6 font definitions, and `applyPaletteToDocument`. |
-| `src/three/AmbientStage.ts` | Lightweight 2D Canvas atmospheric stage: rag-paper grain, warm lamp glow, drifting dust motes, page-turn breeze impulses, and book-jump radial ripples (honors `prefers-reduced-motion` and coarse-pointer FPS caps). |
+| `src/three/AmbientStage.ts` | Lightweight 2D Canvas atmospheric backdrop: rag-paper grain, warm lamp glow, and soft outer vignette rendered on demand with zero idle animation loop. |
 | `src/three/ThreeStage.tsx` | React wrapper mounting `AmbientStage` and exposing `triggerPageSweep` / `triggerBookRipple` via `stageRef`. |
 | `src/utils/buildFreshness.ts` | Polls `./version.json` on startup, visibility change, reconnect, and interval; auto-reloads when idle or shows a Refresh toast. |
 | `src/utils/usePwaInstall.ts` | Progressive PWA install hook supporting `navigator.install()`, `beforeinstallprompt`, standalone detection, and platform-specific fallback guidance. |
@@ -83,7 +83,7 @@
 ### 2. Themes, Fonts & Atmosphere
 - **8 Curated Themes:** Archival Cream, Muted Stone, Sage Green, Soft Charcoal, Dark Blue, AMOLED Night, High-Contrast Paper, and High-Contrast Night, plus optional system light/dark auto-switching with separate preferred light & dark themes. Pre-hydration theme script is auto-generated from `PALETTES` at build/dev time.
 - **6 Self-Hosted Fonts:** Literata, EB Garamond, Source Serif 4, Spectral, Alegreya, and Atkinson Hyperlegible.
-- **Lightweight 2D Canvas Stage:** Optional rag-paper grain, warm lamp glow, drifting gold dust motes, page-turn breeze impulses, and book-jump ripples; respects `prefers-reduced-motion` and disables foreground motes on touch devices.
+- **Lightweight 2D Canvas Stage:** Optional rag-paper grain, warm lamp glow, and soft outer vignette rendered on demand with zero idle animation overhead.
 
 ### 3. Navigation & Search
 - **Books & Chapters Index (`B` / `G`):** Switch between Protestant and Tanakh canon order, filter by OT/NT, view per-book visited-chapter progress, and quick-jump via natural reference parsing (e.g., `Jn 3:16`, `1 Cor 13`, `Ps 23`).

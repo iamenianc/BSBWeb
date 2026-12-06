@@ -19,7 +19,7 @@ Always run `npm run build` after TypeScript/React changes to verify both `tsc -b
 - **State & Storage:** Reading position is stored separately in `localStorage` under `bsbapp_web_position_v1` for fast scroll/page writes; the full study archive (settings, highlights, notes, bookmarks, history, jump history) is mirrored to both `localStorage` (`bsbapp_web_archive_v1`) and IndexedDB (`src/data/idbArchive.ts`) via `src/data/userStore.ts`.
 - **Bible Data & Search:** Static JSON/TSV assets in `public/bible/` (`books.json`, `books/1.json`–`66.json`, `search_verses.tsv`) loaded by `src/data/bibleRepository.ts`. Full-text search runs off the main thread in `src/workers/searchWorker.ts` with relevance ranking.
 - **UI Structure:** Native `<dialog>` modals live in `src/components/dialogs/`; reader floating panels and bottom dock live in `src/components/reader/`; CSS is split into `src/styles/{base,reader,dialogs,overlays}.css` imported by `src/styles.css`.
-- **Ambient Stage:** `src/three/AmbientStage.ts` is a lightweight 2D Canvas backdrop/FX stage (paper grain, lamp glow, dust motes, breeze, radial ripple) with zero WebGL/Three.js overhead.
+- **Ambient Stage:** `src/three/AmbientStage.ts` is a lightweight 2D Canvas backdrop stage (paper grain, lamp glow, soft vignette) rendered on demand with zero WebGL/Three.js overhead.
 
 ## Key Invariants to Preserve
 1. **Relative Paths (`base: './'`):** Keep all asset fetches (`./bible/...`, `./fonts/...`, `./version.json`, `./manifest.json`) relative so the app works identically on root domains (`https://bible.mybuggy.dev`) and subpath mirrors (`https://iamenianc.github.io/BSBWeb/`). Pass resolved `document.baseURI` URLs into Web Workers.
