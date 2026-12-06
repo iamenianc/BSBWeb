@@ -1,11 +1,10 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { bibleRepo } from '../data/bibleRepository';
 import {
   type ActiveTextSelection,
   type BookContent,
   type BookEntity,
   type CopyFormat,
-  type CrossRefPreview,
   type FootnoteEntity,
   type HighlightColorKey,
   type HighlightItem,
@@ -19,16 +18,11 @@ import {
 import type { BsbPalette } from '../theme/palettes';
 import { isMobilePortraitViewport, useViewportFlags } from '../utils/viewport';
 import { ChapterSection } from './ChapterBlocks';
-import {
-  IconArchive,
-  IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
-  IconClose,
-  IconCopy,
-  IconNote,
-  IconTrash,
-} from './Icons';
+import { IconChevronLeft, IconChevronRight } from './Icons';
+import { ReaderBottomDock, type ScrubberScope } from './reader/ReaderBottomDock';
+import { ReferenceSheet, type ReferenceSheetState } from './reader/ReferenceSheet';
+import { SelectionToolbar } from './reader/SelectionToolbar';
+import { VersePeekBar, type VersePeekState } from './reader/VersePeekBar';
 
 export interface ReaderNavHandle {
   nextPage: () => void;
@@ -96,29 +90,6 @@ interface ScrollReaderProps {
   onPageTurnAnimation: (dir: 1 | -1) => void;
   onStepFontSize: (nextSize: number, silent?: boolean) => void;
 }
-
-interface ReferenceSheetState {
-  bookId: number;
-  bookName: string;
-  bookShortName: string;
-  chapterNumber: number;
-  verseNumbers: number[];
-  title: string;
-  footnotes: FootnoteEntity[];
-  xrefs: CrossRefPreview[];
-  totalXrefs: number;
-  omittedBanner?: { requestedVerse: number; omitted: OmittedVerseEntity };
-}
-
-interface VersePeekState {
-  bookId: number;
-  bookName: string;
-  bookShortName: string;
-  chapterNumber: number;
-  verseNumber: number;
-}
-
-type ScrubberScope = 'ALL' | 'OT' | 'NT' | 'BOOK';
 
 const COLUMN_GAP = 56;
 const HISTORICAL_PREFIX_CODES = new Set(['1SA', '2SA', '1KI', '2KI', '1CH', '2CH']);
@@ -1853,41 +1824,6 @@ export function ScrollReader({
     });
   };
 
-  // Render inline clickable scripture references inside footnote copy
-  const renderFootnoteBody = (bodyPlain: string) => {
-    const parts: React.ReactNode[] = [];
-    let lastIndex = 0;
-    const regex = /\b(?:[1-3]\s+)?[A-Za-z][A-Za-z.]+\s+\d+:\d+(?:-\d+)?\b/g;
-    let match: RegExpExecArray | null;
-    while ((match = regex.exec(bodyPlain)) !== null) {
-      if (match.index > lastIndex) {
-        parts.push(<Fragment key={`t-${lastIndex}`}>{bodyPlain.slice(lastIndex, match.index)}</Fragment>);
-      }
-      const refText = match[0];
-      parts.push(
-        <button
-          key={`r-${match.index}`}
-          type="button"
-          className="footnote-ref-link"
-          onClick={async () => {
-            const parsed = await bibleRepo.parseReference(refText);
-            if (parsed) {
-              setReferenceSheet(null);
-              onJumpTo(parsed.book.id, parsed.chapter, parsed.verse);
-            }
-          }}
-        >
-          {refText}
-        </button>,
-      );
-      lastIndex = match.index + refText.length;
-    }
-    if (lastIndex < bodyPlain.length) {
-      parts.push(<Fragment key="t-end">{bodyPlain.slice(lastIndex)}</Fragment>);
-    }
-    return parts.length > 0 ? parts : bodyPlain;
-  };
-
   const renderChapter = (bc: BookContent, chapterNum: number) => {
     const chKey = `${bc.book.id}:${chapterNum}`;
     const chHighlights = highlightsByBookChapter.get(chKey) ?? EMPTY_HIGHLIGHTS;
@@ -2138,410 +2074,95 @@ export function ScrollReader({
       )}
 
       {/* Minimal Bottom Dock: Live Verse Span + Scrubber */}
-      <footer className="reader-bottom-dock" aria-label="Reading position and chapter scrubber">
-        <span className="reader-bottom-dock__span">
-          {isPaginated
-            ? `${bookContent.book.shortName} ${pagVerseSpan}`
-            : scrollVerseSpan}
-        </span>
-
-        {isPaginated && (
-          <div className="paginated-sheet__pager reader-bottom-dock__pager">
-            <button
-              type="button"
-              className="editorial-btn editorial-btn--compact"
-              onClick={goPrevPage}
-              disabled={atBibleStart}
-              aria-label="Previous page"
-            >
-              <IconChevronLeft size={14} />
-            </button>
-            <span className="paginated-sheet__folio">
-              {pageIndex + 1} / {pageCount}
-            </span>
-            <button
-              type="button"
-              className="editorial-btn editorial-btn--compact"
-              onClick={goNextPage}
-              disabled={atBibleEnd}
-              aria-label="Next page"
-            >
-              <IconChevronRight size={14} />
-            </button>
-          </div>
-        )}
-
-        {scrubberChapters.length > 1 && (
-          <div className="bible-scrubber-bar">
-            {scrubChapterIndex != null && displayedScrubTarget && (
-              <div className="bible-scrubber-tooltip" role="status">
-                {displayedScrubTarget.bookName} {displayedScrubTarget.chapter}
-              </div>
-            )}
-            <button
-              type="button"
-              className="bible-scrubber-scope"
-              onClick={cycleScrubberScope}
-              title="Cycle scrubber range (All Bible / Old Testament / New Testament / Current Book)"
-            >
-              {scrubberScope}
-            </button>
-            <input
-              type="range"
-              className="bible-scrubber-range"
-              aria-label="Chapter scrubber"
-              min={0}
-              max={Math.max(0, scrubberChapters.length - 1)}
-              value={displayedScrubIdx}
-              onChange={(e) => setScrubChapterIndex(Number(e.target.value))}
-              onMouseUp={() => {
-                if (scrubChapterIndex == null) return;
-                const target = scrubberChapters[scrubChapterIndex];
-                setScrubChapterIndex(null);
-                if (target) onScrubToPassage(target.bookId, target.chapter);
-              }}
-              onTouchEnd={() => {
-                if (scrubChapterIndex == null) return;
-                const target = scrubberChapters[scrubChapterIndex];
-                setScrubChapterIndex(null);
-                if (target) onScrubToPassage(target.bookId, target.chapter);
-              }}
-              onKeyUp={() => {
-                if (scrubChapterIndex == null) return;
-                const target = scrubberChapters[scrubChapterIndex];
-                setScrubChapterIndex(null);
-                if (target) onScrubToPassage(target.bookId, target.chapter);
-              }}
-            />
-          </div>
-        )}
-      </footer>
+      <ReaderBottomDock
+        isPaginated={isPaginated}
+        verseSpanLabel={isPaginated ? `${bookContent.book.shortName} ${pagVerseSpan}` : scrollVerseSpan}
+        pageIndex={pageIndex}
+        pageCount={pageCount}
+        atBibleStart={atBibleStart}
+        atBibleEnd={atBibleEnd}
+        onPrevPage={goPrevPage}
+        onNextPage={goNextPage}
+        scrubberChapters={scrubberChapters}
+        scrubberScope={scrubberScope}
+        scrubChapterIndex={scrubChapterIndex}
+        displayedScrubIdx={displayedScrubIdx}
+        displayedScrubTarget={displayedScrubTarget}
+        onCycleScrubberScope={cycleScrubberScope}
+        onChangeScrubIndex={setScrubChapterIndex}
+        onScrubToPassage={onScrubToPassage}
+      />
 
       {/* Verse Peek Action Strip on Verse Number Tap */}
       {versePeek && !activeSelection && (
-        <aside className="floating-card verse-peek-bar" aria-label="Verse actions">
-          <button
-            type="button"
-            className="editorial-btn editorial-btn--compact"
-            onClick={() => {
-              const vp = versePeek;
-              setVersePeek(null);
-              onSelectVerseWord(vp.bookId, vp.chapterNumber, vp.verseNumber, 0);
-            }}
-          >
-            <strong>
-              {versePeek.bookShortName} {versePeek.chapterNumber}:{versePeek.verseNumber}
-            </strong>
-            <IconChevronDown size={12} />
-          </button>
-
-          {peekDaggerCount > 0 && peekBookContent && (
-            <button
-              type="button"
-              className="editorial-btn editorial-btn--compact"
-              onClick={() => {
-                const vp = versePeek;
-                const bc = peekBookContent;
-                setVersePeek(null);
-                openReferencesFor(bc, vp.chapterNumber, [vp.verseNumber]);
-              }}
-            >
-              <span>{peekDaggerCount} †</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="editorial-btn editorial-btn--compact"
-            onClick={() => {
-              const vp = versePeek;
-              setVersePeek(null);
-              pendingOpenNoteRef.current = true;
-              onSelectVerseWord(vp.bookId, vp.chapterNumber, vp.verseNumber, 0);
-            }}
-          >
-            <IconNote size={13} />
-            <span>{peekHasNote ? 'Edit Note' : '+ Note'}</span>
-          </button>
-
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Close verse peek"
-            onClick={() => setVersePeek(null)}
-          >
-            <IconClose size={15} />
-          </button>
-        </aside>
+        <VersePeekBar
+          versePeek={versePeek}
+          daggerCount={peekBookContent ? peekDaggerCount : 0}
+          hasNote={peekHasNote}
+          onSelectVerse={() => {
+            const vp = versePeek;
+            setVersePeek(null);
+            onSelectVerseWord(vp.bookId, vp.chapterNumber, vp.verseNumber, 0);
+          }}
+          onOpenReferences={() => {
+            if (!peekBookContent) return;
+            const vp = versePeek;
+            const bc = peekBookContent;
+            setVersePeek(null);
+            openReferencesFor(bc, vp.chapterNumber, [vp.verseNumber]);
+          }}
+          onEditNote={() => {
+            const vp = versePeek;
+            setVersePeek(null);
+            pendingOpenNoteRef.current = true;
+            onSelectVerseWord(vp.bookId, vp.chapterNumber, vp.verseNumber, 0);
+          }}
+          onClose={() => setVersePeek(null)}
+        />
       )}
 
       {/* Notes & References Card (Right-Gutter † / Omitted Verse Sheet) */}
       {referenceSheet && (
-        <aside className="floating-card anchored-ref-card" aria-label="Notes and References">
-          <div className="floating-card__head">
-            <div>
-              <span className="floating-card__ref">Notes &amp; References</span>
-              <span className="anchored-ref-card__sub"> · {referenceSheet.title}</span>
-            </div>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Close notes and references"
-              onClick={() => setReferenceSheet(null)}
-            >
-              <IconClose size={16} />
-            </button>
-          </div>
-
-          {referenceSheet.omittedBanner && (
-            <div className="omitted-verse-banner">
-              <strong>
-                {referenceSheet.bookShortName} {referenceSheet.chapterNumber}:
-                {referenceSheet.omittedBanner.requestedVerse} omitted in early manuscripts
-              </strong>
-              <p>
-                {referenceSheet.footnotes.find(
-                  (fn) => fn.id === referenceSheet.omittedBanner?.omitted.footnoteId,
-                )?.bodyPlain ??
-                  `Included as a manuscript footnote anchored at verse ${referenceSheet.omittedBanner.omitted.anchorVerse}.`}
-              </p>
-            </div>
-          )}
-
-          {referenceSheet.footnotes.length > 0 && (
-            <div className="ref-section">
-              <div className="ref-section__label">Textual &amp; Translation Notes</div>
-              <div className="ref-section__list">
-                {referenceSheet.footnotes.map((fn) => (
-                  <div key={fn.id} className="ref-footnote-item">
-                    <span className="ref-footnote-item__caller">{fn.caller}</span>
-                    <span className="ref-footnote-item__body">
-                      <strong className="ref-footnote-item__ref">{fn.refLabel}</strong> —{' '}
-                      {renderFootnoteBody(fn.bodyPlain)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {referenceSheet.xrefs.length > 0 && (
-            <div className="ref-section">
-              <div className="ref-section__label">
-                Cross-References ({referenceSheet.totalXrefs})
-              </div>
-              <div className="ref-section__list">
-                {(showAllXrefs ? referenceSheet.xrefs : referenceSheet.xrefs.slice(0, 6)).map(
-                  (item) => (
-                    <button
-                      key={item.crossRef.id}
-                      type="button"
-                      className="ref-xref-item"
-                      onClick={() => {
-                        if (item.crossRef.targetBookId && item.crossRef.targetStartChapter) {
-                          setReferenceSheet(null);
-                          onJumpTo(
-                            item.crossRef.targetBookId,
-                            item.crossRef.targetStartChapter,
-                            item.crossRef.targetStartVerse ?? 1,
-                          );
-                        }
-                      }}
-                    >
-                      <div className="ref-xref-item__top">
-                        <strong>{item.crossRef.displayText}</strong>
-                        <span className="ref-xref-item__jump">Jump →</span>
-                      </div>
-                      {item.previewText && (
-                        <p className="ref-xref-item__preview">{item.previewText}</p>
-                      )}
-                    </button>
-                  ),
-                )}
-              </div>
-              {referenceSheet.xrefs.length > 6 && !showAllXrefs && (
-                <button
-                  type="button"
-                  className="text-action"
-                  onClick={() => setShowAllXrefs(true)}
-                >
-                  Show more ({referenceSheet.xrefs.length - 6} more)
-                </button>
-              )}
-            </div>
-          )}
-
-          {referenceSheet.footnotes.length === 0 &&
-            referenceSheet.xrefs.length === 0 &&
-            !referenceSheet.omittedBanner && (
-              <p className="archive-empty">Loading references…</p>
-            )}
-        </aside>
+        <ReferenceSheet
+          sheet={referenceSheet}
+          showAllXrefs={showAllXrefs}
+          onShowAllXrefs={() => setShowAllXrefs(true)}
+          onJumpTo={onJumpTo}
+          onClose={() => setReferenceSheet(null)}
+        />
       )}
 
       {/* Selection / Annotation action bar */}
       {activeSelection && (
-        <aside className="floating-card selection-bar" aria-label="Verse actions">
-          <div className="floating-card__head">
-            <div className="selection-bar__meta">
-              <span className="floating-card__ref">{activeSelection.referenceLabel}</span>
-              <button type="button" className="text-action" onClick={onSelectWholeVerse}>
-                Select full verse
-              </button>
-            </div>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Clear selection"
-              onClick={onClearSelection}
-            >
-              <IconClose size={16} />
-            </button>
-          </div>
-
-          <div className="selection-bar__row">
-            <div className="swatch-row" role="group" aria-label="Highlight colors and styles">
-              {(['OCHRE', 'SAGE', 'SLATE', 'ROSE'] as HighlightColorKey[]).map((key) => {
-                const p = palette.highlights[key];
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className="swatch-btn"
-                    title={`Highlight ${p.label}`}
-                    aria-label={`Highlight ${p.label}`}
-                    style={{ backgroundColor: p.swatch }}
-                    onClick={() => onApplyHighlight(key, highlightStyle)}
-                  />
-                );
-              })}
-
-              <div className="segmented-group" role="group" aria-label="Highlight style">
-                {(
-                  [
-                    { key: 'WASH', label: 'Marker' },
-                    { key: 'UNDERLINE', label: 'Underline' },
-                    { key: 'LEFT_BAR', label: 'Bar' },
-                  ] as const
-                ).map((st) => (
-                  <button
-                    key={st.key}
-                    type="button"
-                    className={`editorial-btn editorial-btn--compact ${highlightStyle === st.key ? 'is-active' : ''}`}
-                    onClick={() => setHighlightStyle(st.key)}
-                  >
-                    {st.label}
-                  </button>
-                ))}
-              </div>
-
-              {(() => {
-                const hlId = activeSelection.existingHighlightId;
-                if (hlId == null) return null;
-                return (
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="Remove highlight"
-                    aria-label="Remove highlight"
-                    onClick={() => onRemoveHighlight(hlId)}
-                  >
-                    <IconTrash size={15} />
-                  </button>
-                );
-              })()}
-            </div>
-
-            <div className="selection-bar__actions">
-              <button
-                type="button"
-                className={`editorial-btn editorial-btn--compact ${noteOpen ? 'is-active' : ''}`}
-                onClick={() => setNoteOpen((v) => !v)}
-              >
-                <IconNote size={14} />
-                <span>Note</span>
-              </button>
-              <button
-                type="button"
-                className={`editorial-btn editorial-btn--compact ${isSelBookmarked ? 'is-active' : ''}`}
-                onClick={onToggleBookmark}
-              >
-                <IconArchive size={14} />
-                <span>{isSelBookmarked ? 'Saved' : 'Bookmark'}</span>
-              </button>
-              <div className="copy-format-wrap">
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact"
-                  onClick={onCopySelection}
-                >
-                  <IconCopy size={14} />
-                  <span>Copy</span>
-                </button>
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact copy-format-caret"
-                  aria-label="Copy format options"
-                  aria-expanded={copyFormatOpen}
-                  onClick={() => setCopyFormatOpen((v) => !v)}
-                >
-                  <IconChevronDown size={12} />
-                </button>
-                {copyFormatOpen && (
-                  <div className="copy-format-menu" role="menu">
-                    {(
-                      [
-                        { key: 'PLAIN_PROSE', label: 'Text only' },
-                        { key: 'WITH_CITATION', label: 'With citation' },
-                        { key: 'WITH_VERSE_NUMBERS', label: 'With verse numbers' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={settings.copyFormat === opt.key}
-                        className={`copy-format-menu__item ${settings.copyFormat === opt.key ? 'is-active' : ''}`}
-                        onClick={() => {
-                          onUpdateCopyFormat(opt.key);
-                          setCopyFormatOpen(false);
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {noteOpen && (
-            <div className="note-editor">
-              <textarea
-                ref={noteTextareaRef}
-                className="editorial-textarea"
-                aria-label={`Margin note for ${activeSelection.referenceLabel}`}
-                rows={3}
-                placeholder={`Margin note for ${activeSelection.referenceLabel}…`}
-                value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
-              />
-              <div className="note-editor__actions">
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--primary"
-                  onClick={() => {
-                    onSaveNote(noteDraft);
-                    setNoteOpen(false);
-                  }}
-                >
-                  Save Note
-                </button>
-              </div>
-            </div>
-          )}
-        </aside>
+        <SelectionToolbar
+          activeSelection={activeSelection}
+          palette={palette}
+          highlightStyle={highlightStyle}
+          isBookmarked={isSelBookmarked}
+          copyFormat={settings.copyFormat}
+          copyFormatOpen={copyFormatOpen}
+          noteOpen={noteOpen}
+          noteDraft={noteDraft}
+          noteTextareaRef={noteTextareaRef}
+          onSelectWholeVerse={onSelectWholeVerse}
+          onClearSelection={onClearSelection}
+          onChangeHighlightStyle={setHighlightStyle}
+          onApplyHighlight={onApplyHighlight}
+          onRemoveHighlight={onRemoveHighlight}
+          onToggleNote={() => setNoteOpen((v) => !v)}
+          onChangeNoteDraft={setNoteDraft}
+          onSaveNote={() => {
+            onSaveNote(noteDraft);
+            setNoteOpen(false);
+          }}
+          onToggleBookmark={onToggleBookmark}
+          onCopySelection={onCopySelection}
+          onToggleCopyFormatMenu={() => setCopyFormatOpen((v) => !v)}
+          onSelectCopyFormat={(fmt) => {
+            onUpdateCopyFormat(fmt);
+            setCopyFormatOpen(false);
+          }}
+        />
       )}
     </div>
   );

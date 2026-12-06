@@ -15,7 +15,7 @@ import {
   BooksDialog,
   DisplaySettingsDialog,
   SearchDialog,
-} from './components/OverlayPanels';
+} from './components/dialogs';
 import { type ReaderNavHandle, ScrollReader } from './components/ScrollReader';
 import { bibleRepo } from './data/bibleRepository';
 import {

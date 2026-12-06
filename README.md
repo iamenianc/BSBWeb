@@ -2,7 +2,7 @@
 
 An offline-first Berean Standard Bible (BSB) web reader, split out from [BSBApp](https://github.com/iamenianc/BSBApp).
 
-- **Stack:** React 19, TypeScript, Vite, Three.js
+- **Stack:** React 19, TypeScript, Vite
 - **Live Site:** https://bible.mybuggy.dev (also mirrored on GitHub Pages at https://iamenianc.github.io/BSBWeb/)
 
 ## Documentation

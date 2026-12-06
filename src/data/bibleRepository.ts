@@ -18,6 +18,7 @@ import {
   verseKey,
 } from './models';
 import { buildWordAnchor, tokenizeWords } from './wordAnchor';
+import type { SearchWorkerRequest, SearchWorkerResponse } from '../workers/searchWorker';
 
 const REF_PATTERN = /^([1-3]?\s*[A-Za-z. ]+?)\s+(\d+)(?:\s*[:.\s]\s*(\d+))?$/;
 
@@ -390,6 +391,57 @@ class BibleRepository {
   private bookContentInFlight = new Map<number, Promise<BookContent>>();
   private searchCorpusCache: SearchVerseRow[] | null = null;
   private searchCorpusInFlight: Promise<SearchVerseRow[]> | null = null;
+  private searchWorker: Worker | null = null;
+  private searchWorkerFailed = false;
+  private searchReqCounter = 0;
+  private searchPending = new Map<
+    number,
+    { resolve: (res: SearchWorkerResponse) => void; reject: (err: Error) => void }
+  >();
+
+  private getSearchWorker(): Worker | null {
+    if (this.searchWorkerFailed || typeof Worker === 'undefined') return null;
+    if (this.searchWorker) return this.searchWorker;
+    try {
+      const worker = new Worker(new URL('../workers/searchWorker.ts', import.meta.url), {
+        type: 'module',
+      });
+      worker.onmessage = (event: MessageEvent<SearchWorkerResponse>) => {
+        const msg = event.data;
+        const pending = this.searchPending.get(msg.id);
+        if (!pending) return;
+        this.searchPending.delete(msg.id);
+        if (msg.error) pending.reject(new Error(msg.error));
+        else pending.resolve(msg);
+      };
+      worker.onerror = () => {
+        this.searchWorkerFailed = true;
+        this.searchWorker?.terminate();
+        this.searchWorker = null;
+        for (const [, pending] of this.searchPending) {
+          pending.reject(new Error('Search worker crashed'));
+        }
+        this.searchPending.clear();
+      };
+      this.searchWorker = worker;
+      return worker;
+    } catch {
+      this.searchWorkerFailed = true;
+      return null;
+    }
+  }
+
+  private runWorkerSearch(
+    req: Omit<SearchWorkerRequest, 'id'>,
+  ): Promise<SearchWorkerResponse> | null {
+    const worker = this.getSearchWorker();
+    if (!worker) return null;
+    const id = ++this.searchReqCounter;
+    return new Promise<SearchWorkerResponse>((resolve, reject) => {
+      this.searchPending.set(id, { resolve, reject });
+      worker.postMessage({ ...req, id } satisfies SearchWorkerRequest);
+    });
+  }
 
   async getBooks(order: CanonOrder = 'PROTESTANT'): Promise<BookEntity[]> {
     if (!this.booksCache) {
@@ -552,8 +604,58 @@ class BibleRepository {
     });
     const scopedBookIds = new Set(scopedBooks.map((b) => b.id));
 
-    const verses = await this.getSearchCorpus();
     const parsedRef = await this.parseReference(trimmed);
+    const bookMatches = parsedRef ? [] : matchBooks(trimmed, scopedBooks, { mode: 'search' });
+    const rawTerms = extractSearchTerms(normalizePunctuation(trimmed));
+
+    const toResultItem = (row: SearchVerseRow): SearchResultItem | null => {
+      const book = booksMap.get(row.bookId);
+      if (!book) return null;
+      return {
+        bookId: row.bookId,
+        bookName: book.name,
+        shortName: book.shortName,
+        chapterNumber: row.chapter,
+        verseNumber: row.verse,
+        firstBlockId: row.firstBlockId,
+        text: row.text,
+        referenceLabel: `${book.shortName} ${row.chapter}:${row.verse}`,
+      };
+    };
+
+    const corpusUrl =
+      typeof document !== 'undefined'
+        ? new URL('./bible/search_verses.tsv', document.baseURI).toString()
+        : './bible/search_verses.tsv';
+
+    const workerPromise = this.runWorkerSearch({
+      corpusUrl,
+      rawQuery: trimmed,
+      rawTerms,
+      scopedBookIds: Array.from(scopedBookIds),
+      caseSensitiveLord: Boolean(options.caseSensitiveLord),
+      limit,
+      refTarget: parsedRef
+        ? { bookId: parsedRef.book.id, chapter: parsedRef.chapter, verse: parsedRef.verse }
+        : null,
+    });
+
+    if (workerPromise) {
+      try {
+        const wRes = await workerPromise;
+        return {
+          items: wRes.rows.map(toResultItem).filter((x): x is SearchResultItem => x !== null),
+          bookMatches,
+          referenceMatch: wRes.referenceRow ? toResultItem(wRes.referenceRow) : null,
+          elapsedMs: Math.max(1, Math.round(performance.now() - t0)),
+          terms: rawTerms,
+        };
+      } catch {
+        // Fall through to main-thread fallback if worker fails
+      }
+    }
+
+    const verses = await this.getSearchCorpus();
     let referenceMatch: SearchResultItem | null = null;
     if (parsedRef && scopedBookIds.has(parsedRef.book.id)) {
       const refRow =
@@ -565,22 +667,10 @@ class BibleRepository {
         ) ??
         verses.find((r) => r.bookId === parsedRef.book.id && r.chapter === parsedRef.chapter);
       if (refRow) {
-        referenceMatch = {
-          bookId: parsedRef.book.id,
-          bookName: parsedRef.book.name,
-          shortName: parsedRef.book.shortName,
-          chapterNumber: refRow.chapter,
-          verseNumber: refRow.verse,
-          firstBlockId: refRow.firstBlockId,
-          text: refRow.text,
-          referenceLabel: `${parsedRef.book.shortName} ${refRow.chapter}:${refRow.verse}`,
-        };
+        referenceMatch = toResultItem(refRow);
       }
     }
 
-    const bookMatches = parsedRef ? [] : matchBooks(trimmed, scopedBooks, { mode: 'search' });
-
-    const rawTerms = extractSearchTerms(normalizePunctuation(trimmed));
     const lowerTerms = rawTerms.map((t) => t.toLowerCase());
     if (lowerTerms.length === 0) {
       return {
@@ -596,8 +686,8 @@ class BibleRepository {
     for (const row of verses) {
       if (results.length >= limit) break;
       if (!scopedBookIds.has(row.bookId)) continue;
-      const book = booksMap.get(row.bookId);
-      if (!book) continue;
+      const item = toResultItem(row);
+      if (!item) continue;
 
       const normRaw = normalizePunctuation(row.text);
       const normLower = normRaw.toLowerCase();
@@ -609,16 +699,7 @@ class BibleRepository {
         return term != null && normLower.includes(term);
       });
       if (matched) {
-        results.push({
-          bookId: row.bookId,
-          bookName: book.name,
-          shortName: book.shortName,
-          chapterNumber: row.chapter,
-          verseNumber: row.verse,
-          firstBlockId: row.firstBlockId,
-          text: row.text,
-          referenceLabel: `${book.shortName} ${row.chapter}:${row.verse}`,
-        });
+        results.push(item);
       }
     }
     return {

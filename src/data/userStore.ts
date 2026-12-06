@@ -20,7 +20,14 @@ import {
   verseIdOf,
 } from './models';
 
-const STORAGE_KEY = 'bsbapp_web_archive_v1';
+import {
+  readArchiveFromIdb,
+  requestPersistentStorage,
+  writeArchiveToIdb,
+} from './idbArchive';
+import { ARCHIVE_STORAGE_KEY, POSITION_STORAGE_KEY } from './storageKeys';
+
+const STORAGE_KEY = ARCHIVE_STORAGE_KEY;
 
 const VALID_THEMES = new Set<ReadingTheme>([
   'WARM_CREAM',
@@ -380,13 +387,64 @@ function isLikelyArchivePayload(raw: unknown): boolean {
   );
 }
 
-function loadArchive(): WebUserArchive {
+function sanitizeLastRead(raw: unknown): LastReadPosition {
+  const rawLastRead = isRecord(raw) ? raw : {};
+  return {
+    bookId: asPositiveInt(rawLastRead.bookId, DEFAULT_SETTINGS.lastRead.bookId),
+    bookName:
+      typeof rawLastRead.bookName === 'string' && rawLastRead.bookName.trim()
+        ? rawLastRead.bookName
+        : DEFAULT_SETTINGS.lastRead.bookName,
+    chapterNumber: asPositiveInt(
+      rawLastRead.chapterNumber,
+      DEFAULT_SETTINGS.lastRead.chapterNumber,
+    ),
+    verseNumber: asPositiveInt(rawLastRead.verseNumber, DEFAULT_SETTINGS.lastRead.verseNumber),
+    spreadIndex: clampNumber(rawLastRead.spreadIndex, 0, 50_000, 0),
+    portraitSide: rawLastRead.portraitSide === 'right' ? 'right' : 'left',
+    scrollRatio: clampNumber(rawLastRead.scrollRatio, 0, 1, 0, 4),
+  };
+}
+
+function loadSavedPosition(): LastReadPosition | null {
+  try {
+    const raw = localStorage.getItem(POSITION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return null;
+    return sanitizeLastRead(parsed);
+  } catch {
+    return null;
+  }
+}
+
+function savePositionOnly(pos: LastReadPosition): void {
+  try {
+    localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(pos));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function loadArchive(): { archive: WebUserArchive; hadLocalStorage: boolean } {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_ARCHIVE;
-    return normalizeArchive(JSON.parse(raw));
+    const savedPos = loadSavedPosition();
+    if (!raw) {
+      return {
+        archive: savedPos
+          ? { ...DEFAULT_ARCHIVE, settings: { ...DEFAULT_ARCHIVE.settings, lastRead: savedPos } }
+          : DEFAULT_ARCHIVE,
+        hadLocalStorage: false,
+      };
+    }
+    const normalized = normalizeArchive(JSON.parse(raw));
+    if (savedPos) {
+      normalized.settings = { ...normalized.settings, lastRead: savedPos };
+    }
+    return { archive: normalized, hadLocalStorage: true };
   } catch {
-    return DEFAULT_ARCHIVE;
+    return { archive: DEFAULT_ARCHIVE, hadLocalStorage: false };
   }
 }
 
@@ -394,16 +452,23 @@ function saveArchive(archive: WebUserArchive): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(archive));
   } catch {
-    // ignore quota errors
+    // If localStorage hits its ~5 MB quota, IndexedDB mirror still persists the full archive
   }
+  savePositionOnly(archive.settings.lastRead);
+  void writeArchiveToIdb(archive);
 }
 
 export function useUserArchive() {
-  const [archive, setArchive] = useState<WebUserArchive>(() => loadArchive());
+  const initialLoadRef = useRef<{ archive: WebUserArchive; hadLocalStorage: boolean } | null>(null);
+  if (!initialLoadRef.current) {
+    initialLoadRef.current = loadArchive();
+  }
+  const [archive, setArchive] = useState<WebUserArchive>(() => initialLoadRef.current!.archive);
   const archiveRef = useRef<WebUserArchive>(archive);
   archiveRef.current = archive;
   const lastReadRef = useRef<LastReadPosition>(archive.settings.lastRead);
   const saveTimerRef = useRef<number | null>(null);
+  const posSaveTimerRef = useRef<number | null>(null);
   const skipNextSaveRef = useRef(false);
   const idCounterRef = useRef(0);
 
@@ -419,11 +484,17 @@ export function useUserArchive() {
   }, []);
 
   const flushSave = useCallback(() => {
+    if (posSaveTimerRef.current != null) {
+      window.clearTimeout(posSaveTimerRef.current);
+      posSaveTimerRef.current = null;
+    }
     if (saveTimerRef.current != null) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
+      saveArchive(buildSnapshot());
+    } else {
+      savePositionOnly(lastReadRef.current);
     }
-    saveArchive(buildSnapshot());
   }, [buildSnapshot]);
 
   const scheduleSave = useCallback(() => {
@@ -435,6 +506,44 @@ export function useUserArchive() {
       saveArchive(buildSnapshot());
     }, 650);
   }, [buildSnapshot]);
+
+  const schedulePositionSave = useCallback(() => {
+    if (posSaveTimerRef.current != null) {
+      window.clearTimeout(posSaveTimerRef.current);
+    }
+    posSaveTimerRef.current = window.setTimeout(() => {
+      posSaveTimerRef.current = null;
+      savePositionOnly(lastReadRef.current);
+    }, 350);
+  }, []);
+
+  // Request durable storage & recover from IndexedDB if localStorage was evicted/empty
+  useEffect(() => {
+    requestPersistentStorage();
+    let cancelled = false;
+    void readArchiveFromIdb().then((raw) => {
+      if (cancelled || !raw || !isLikelyArchivePayload(raw)) return;
+      const cur = archiveRef.current;
+      const hadLocal = initialLoadRef.current?.hadLocalStorage ?? false;
+      const curItemCount = cur.highlights.length + cur.notes.length + cur.bookmarks.length;
+      const recovered = normalizeArchive(raw);
+      const idbItemCount =
+        recovered.highlights.length + recovered.notes.length + recovered.bookmarks.length;
+      if (!hadLocal || (curItemCount === 0 && idbItemCount > 0)) {
+        const savedPos = loadSavedPosition();
+        if (savedPos) {
+          recovered.settings = { ...recovered.settings, lastRead: savedPos };
+        }
+        skipNextSaveRef.current = true;
+        archiveRef.current = recovered;
+        lastReadRef.current = recovered.settings.lastRead;
+        setArchive(recovered);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     lastReadRef.current = archive.settings.lastRead;
@@ -581,9 +690,9 @@ export function useUserArchive() {
         ...lastReadRef.current,
         ...patch,
       };
-      scheduleSave();
+      schedulePositionSave();
     },
-    [scheduleSave],
+    [schedulePositionSave],
   );
 
   const upsertHighlight = useCallback(
