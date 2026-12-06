@@ -124,13 +124,13 @@ export function ReferenceSheet({
                 </div>
                 {item.summary && (
                   <div className="ref-xref-item__notes">
-                    <p className="ref-xref-item__context">
-                      <span className="ref-xref-item__tag">Context</span>
-                      {item.summary.context}
-                    </p>
                     <p className="ref-xref-item__summary">
                       <span className="ref-xref-item__tag">Summary</span>
                       {item.summary.summary}
+                    </p>
+                    <p className="ref-xref-item__context">
+                      <span className="ref-xref-item__tag">Context</span>
+                      {item.summary.context}
                     </p>
                   </div>
                 )}

@@ -18,6 +18,7 @@ const PROSE_NUMERAL_EXCLUDED_STYLES = new Set(['d', 'ms', 'mr', 'qa', 'sp']);
 
 export interface BookApparatus {
   gutterNotesByBlock: Map<number, number[]>;
+  gutterHasCrossRefsByBlock: Set<number>;
   endNotesVersesByBlock: Map<number, Array<{ chapter: number; verse: number }>>;
 }
 
@@ -640,6 +641,7 @@ export const ChapterSection = memo(function ChapterSection({
         }
 
         const gutterVerses = apparatus?.gutterNotesByBlock.get(block.id) ?? [];
+        const gutterHasCrossRefs = apparatus?.gutterHasCrossRefsByBlock.has(block.id) ?? false;
         const endingVerses = apparatus?.endNotesVersesByBlock.get(block.id) ?? [];
         const inlineNotesForBlock =
           chapterNotes && endingVerses.length > 0
@@ -678,15 +680,23 @@ export const ChapterSection = memo(function ChapterSection({
                   {gutterVerses.length > 0 && (
                     <button
                       type="button"
-                      className="right-gutter-siglum"
-                      title={`Notes & cross-references (${bc.book.shortName} ${chapterNum}:${gutterVerses[0] ?? ''})`}
-                      aria-label="Open notes and cross-references"
+                      className={`right-gutter-siglum${gutterHasCrossRefs ? '' : ' right-gutter-siglum--asterisk'}`}
+                      title={
+                        gutterHasCrossRefs
+                          ? `Cross-references & notes (${bc.book.shortName} ${chapterNum}:${gutterVerses[0] ?? ''})`
+                          : `Footnotes (${bc.book.shortName} ${chapterNum}:${gutterVerses[0] ?? ''})`
+                      }
+                      aria-label={
+                        gutterHasCrossRefs
+                          ? 'Open cross-references and notes'
+                          : 'Open footnotes'
+                      }
                       onClick={(e) => {
                         e.stopPropagation();
                         onOpenReferences(bc, chapterNum, gutterVerses);
                       }}
                     >
-                      †
+                      {gutterHasCrossRefs ? '†' : '*'}
                     </button>
                   )}
                   {inlineNotesForBlock.map((n) => {

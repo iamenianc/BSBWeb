@@ -481,6 +481,7 @@ export function ScrollReader({
   // Precompute inline apparatus per block for any BookContent
   const getBookApparatus = useCallback((bc: BookContent) => {
     const gutterNotesByBlock = new Map<number, number[]>();
+    const gutterHasCrossRefsByBlock = new Set<number>();
     const endNotesVersesByBlock = new Map<number, Array<{ chapter: number; verse: number }>>();
 
     const addGutter = (blockId: number, verse: number) => {
@@ -504,7 +505,10 @@ export function ScrollReader({
       const bId = bc.firstContentBlockIdByVerse.get(vKeyStr);
       const [, vStr] = vKeyStr.split(':');
       const vNum = Number(vStr);
-      if (bId && Number.isFinite(vNum)) addGutter(bId, vNum);
+      if (bId && Number.isFinite(vNum)) {
+        addGutter(bId, vNum);
+        gutterHasCrossRefsByBlock.add(bId);
+      }
     }
     for (const [vKeyStr, bId] of bc.lastContentBlockIdByVerse.entries()) {
       const [chStr, vStr] = vKeyStr.split(':');
@@ -516,7 +520,7 @@ export function ScrollReader({
       if (list) list.push(entry);
       else endNotesVersesByBlock.set(bId, [entry]);
     }
-    return { gutterNotesByBlock, endNotesVersesByBlock };
+    return { gutterNotesByBlock, gutterHasCrossRefsByBlock, endNotesVersesByBlock };
   }, []);
 
   const apparatusByBookId = useMemo(() => {
@@ -2049,12 +2053,15 @@ export function ScrollReader({
   const peekBookContent = versePeek
     ? effectiveLoadedBooks.find((b) => b.book.id === versePeek.bookId) ?? bookContent
     : null;
+  const peekCrossRefCount =
+    versePeek && peekBookContent
+      ? peekBookContent.crossRefsByVerse.get(verseKey(versePeek.chapterNumber, versePeek.verseNumber))
+          ?.length ?? 0
+      : 0;
   const peekDaggerCount =
     versePeek && peekBookContent
       ? (peekBookContent.footnotesByVerse.get(verseKey(versePeek.chapterNumber, versePeek.verseNumber))
-          ?.length ?? 0) +
-        (peekBookContent.crossRefsByVerse.get(verseKey(versePeek.chapterNumber, versePeek.verseNumber))
-          ?.length ?? 0)
+          ?.length ?? 0) + peekCrossRefCount
       : 0;
   const peekHasNote = versePeek
     ? notesByKey.has(`${versePeek.bookId}:${versePeek.chapterNumber}:${versePeek.verseNumber}`)
@@ -2195,6 +2202,7 @@ export function ScrollReader({
         <VersePeekBar
           versePeek={versePeek}
           daggerCount={peekBookContent ? peekDaggerCount : 0}
+          hasCrossRefs={peekCrossRefCount > 0}
           hasNote={peekHasNote}
           onSelectVerse={() => {
             const vp = versePeek;

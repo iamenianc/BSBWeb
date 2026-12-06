@@ -11,6 +11,7 @@ export interface VersePeekState {
 interface VersePeekBarProps {
   versePeek: VersePeekState;
   daggerCount: number;
+  hasCrossRefs?: boolean;
   hasNote: boolean;
   onSelectVerse: () => void;
   onOpenReferences: () => void;
@@ -21,6 +22,7 @@ interface VersePeekBarProps {
 export function VersePeekBar({
   versePeek,
   daggerCount,
+  hasCrossRefs = true,
   hasNote,
   onSelectVerse,
   onOpenReferences,
@@ -42,7 +44,9 @@ export function VersePeekBar({
           className="editorial-btn editorial-btn--compact"
           onClick={onOpenReferences}
         >
-          <span>{daggerCount} †</span>
+          <span>
+            {daggerCount} {hasCrossRefs ? '†' : '*'}
+          </span>
         </button>
       )}
 

@@ -546,6 +546,10 @@
   opacity: 0.72;
 }
 
+.right-gutter-siglum--asterisk {
+  font-size: 0.72em;
+}
+
 .right-gutter-siglum:hover,
 .right-gutter-nib:hover,
 .right-gutter-nib.is-expanded {
