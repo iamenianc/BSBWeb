@@ -36,6 +36,7 @@ import {
 import { useUserArchive } from './data/userStore';
 import { FONTS, PALETTES, applyPaletteToDocument } from './theme/palettes';
 import { ThreeStage, type ThreeStageHandle } from './three/ThreeStage';
+import { startBuildFreshnessMonitor } from './utils/buildFreshness';
 import { isPhoneLandscapeViewport, useViewportFlags } from './utils/viewport';
 
 type UndoAction =
@@ -136,6 +137,20 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [pendingUndo, setPendingUndo] = useState<UndoAction | null>(null);
   const [toastPaused, setToastPaused] = useState(false);
+  const [pendingUpdate, setPendingUpdate] = useState<{ apply: () => void } | null>(null);
+
+  const canAutoReloadRef = useRef(true);
+  canAutoReloadRef.current =
+    !pickerOpen && !searchOpen && !archiveOpen && !settingsOpen && !activeSelection;
+
+  useEffect(() => {
+    return startBuildFreshnessMonitor({
+      canAutoReload: () => canAutoReloadRef.current,
+      onUpdateAvailable: (_buildId, apply) => {
+        setPendingUpdate({ apply });
+      },
+    });
+  }, []);
 
   // Clean full-screen display mode (auto-enabled on phone in wide/landscape orientation)
   const { isPhoneLandscape } = useViewportFlags();
@@ -1127,8 +1142,8 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
       />
 
-      {/* Toast & Undo Notification */}
-      {(pendingUndo || toast) && (
+      {/* Toast, Undo & Build Update Notification */}
+      {(pendingUndo || toast || pendingUpdate) && (
         <div
           className="toast-bar"
           role="status"
@@ -1138,8 +1153,14 @@ export function App() {
           onFocus={() => setToastPaused(true)}
           onBlur={() => setToastPaused(false)}
         >
-          <span>{pendingUndo ? pendingUndo.label : toast}</span>
-          {pendingUndo && (
+          <span>
+            {pendingUndo
+              ? pendingUndo.label
+              : toast
+                ? toast
+                : 'New version available'}
+          </span>
+          {pendingUndo ? (
             <button
               type="button"
               className="toast-bar__undo"
@@ -1152,6 +1173,17 @@ export function App() {
             >
               Undo
             </button>
+          ) : (
+            !toast &&
+            pendingUpdate && (
+              <button
+                type="button"
+                className="toast-bar__undo"
+                onClick={() => pendingUpdate.apply()}
+              >
+                Refresh
+              </button>
+            )
           )}
         </div>
       )}
