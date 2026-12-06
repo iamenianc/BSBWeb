@@ -264,6 +264,7 @@ export function ScrollReader({
   } | null>(null);
   const prevSectionOffsetsRef = useRef<Map<number, number>>(new Map());
   const handledScrollNonceRef = useRef<number>(-1);
+  const handledPaginatedKeyRef = useRef<string>('');
   const lastReportedChapterRef = useRef<{ bookId: number; chapter: number }>({
     bookId: bookContent.book.id,
     chapter: chapterNumber,
@@ -935,6 +936,11 @@ export function ScrollReader({
 
     if (isPaginated) {
       handledScrollNonceRef.current = -1;
+      const pagNavKey = `${bookContent.book.id}:${scrollNonce}`;
+      if (handledPaginatedKeyRef.current === pagNavKey) {
+        return;
+      }
+      handledPaginatedKeyRef.current = pagNavKey;
       const flow = pagFlowRef.current;
       if (flow) flow.style.transition = 'none';
       const currentLandingEdge = landingEdgeRef.current;
@@ -982,6 +988,7 @@ export function ScrollReader({
     }
 
     // Continuous scroll mode: jump only on explicit scrollNonce or initial entry
+    handledPaginatedKeyRef.current = '';
     const el = scrollerRef.current;
     if (!el) return;
     if (handledScrollNonceRef.current === scrollNonce && restoredScrollKeyRef.current !== '') {
