@@ -1032,7 +1032,13 @@ export function HomePage({
 
         {/* Quiet Editorial Colophon */}
         <footer className="home-colophon">
-          <p className="home-colophon__primary">Berean Standard Bible (BSB) · Public Domain</p>
+          <div className="home-colophon__copy">
+            <p className="home-colophon__primary">Berean Standard Bible (BSB) · Public Domain</p>
+            <p className="home-colophon__secondary">
+              AI was used to assist in the development of this app and in generating the
+              cross-reference summaries.
+            </p>
+          </div>
         </footer>
       </div>
     </div>
