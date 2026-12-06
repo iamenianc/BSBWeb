@@ -7,6 +7,7 @@ import { ModalDialog } from './ModalDialog';
 
 interface SearchDialogProps {
   open: boolean;
+  initialQuery?: string;
   currentBookId: number;
   currentBookShortName: string;
   scope: SearchScopeFilter;
@@ -37,6 +38,7 @@ function highlightMatchedText(text: string, terms: string[]): React.ReactNode {
 
 export function SearchDialog({
   open,
+  initialQuery,
   currentBookId,
   currentBookShortName,
   scope,
@@ -56,6 +58,12 @@ export function SearchDialog({
   const [genresOpen, setGenresOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open && initialQuery !== undefined) {
+      setQuery(initialQuery);
+    }
+  }, [open, initialQuery]);
 
   useEffect(() => {
     if (!open) return;

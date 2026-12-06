@@ -2018,7 +2018,10 @@ export function ScrollReader({
       ? 100
       : Math.max(40, Math.min(100, settings.windowWidthPercent ?? 70));
   const pagPadX = Math.round(settings.marginScale * (isPhonePortrait ? 10 : 48));
-  const scrollPadX = Math.round(settings.marginScale * (isPhonePortrait ? 26 : 48));
+  const scrollPadX = Math.max(
+    isPhonePortrait ? 26 : 36,
+    Math.round(settings.marginScale * (isPhonePortrait ? 26 : 48)),
+  );
   const padY = Math.round(settings.marginScale * (isPhonePortrait ? 12 : 18));
   const isSelBookmarked = activeSelection
     ? archive.bookmarks.some(
@@ -2167,10 +2170,6 @@ export function ScrollReader({
         verseSpanLabel={isPaginated ? `${bookContent.book.shortName} ${pagVerseSpan}` : scrollVerseSpan}
         pageIndex={pageIndex}
         pageCount={pageCount}
-        atBibleStart={atBibleStart}
-        atBibleEnd={atBibleEnd}
-        onPrevPage={goPrevPage}
-        onNextPage={goNextPage}
         scrubberChapters={scrubberChapters}
         scrubberScope={scrubberScope}
         scrubChapterIndex={scrubChapterIndex}

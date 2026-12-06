@@ -26,19 +26,22 @@ function resolveChapterLayoutInfo(bc: BookContent, chapterNumber: number, blocks
   const isPoetryBook = POETRY_HEADING_CODES.has(code);
   const singleChapter = bc.book.chapterCount <= 1;
   const firstScriptureBlock = blocks.find(
-    (b) => !b.isParallelRef && !b.isHeading && b.style !== 'b' && (bc.segmentsByBlock.get(b.id)?.length ?? 0) > 0,
+    (b) =>
+      !b.isParallelRef &&
+      !b.isHeading &&
+      b.style !== 'b' &&
+      b.style !== 'd' &&
+      (bc.segmentsByBlock.get(b.id)?.length ?? 0) > 0,
   );
-  const continuesFromPrev = Boolean(firstScriptureBlock?.continuesFromPrevChapter);
   const allowDropCap = Boolean(
     firstScriptureBlock &&
       !isPoetryBook &&
       !singleChapter &&
-      !continuesFromPrev &&
       !POETRY_STYLES.has(firstScriptureBlock.style) &&
       !PROSE_NUMERAL_EXCLUDED_STYLES.has(firstScriptureBlock.style),
   );
-  const showMarginNumeral = Boolean(!isPoetryBook && !singleChapter && !continuesFromPrev);
-  const showPoetryHeading = isPoetryBook && !continuesFromPrev;
+  const showMarginNumeral = Boolean(!isPoetryBook && !singleChapter);
+  const showPoetryHeading = isPoetryBook;
   const poetryHeadingText =
     code === 'PSA' ? `PSALM ${chapterNumber}` : `CHAPTER ${chapterNumber}`;
 

@@ -5,21 +5,25 @@ import {
   IconChevronDown,
   IconCodex,
   IconHistory,
+  IconHome,
   IconMenu,
   IconScroll,
   IconSearch,
   IconType,
 } from './components/Icons';
+import { HomePage } from './components/HomePage';
 import {
   ArchiveDialog,
   BooksDialog,
   DisplaySettingsDialog,
+  InstallAppDialog,
   SearchDialog,
 } from './components/dialogs';
 import { type ReaderNavHandle, ScrollReader } from './components/ScrollReader';
 import { bibleRepo } from './data/bibleRepository';
 import {
   type ActiveTextSelection,
+  type ArchiveTab,
   type BookContent,
   type BookEntity,
   type BookmarkItem,
@@ -35,12 +39,44 @@ import { useUserArchive } from './data/userStore';
 import { FONTS, PALETTES, applyPaletteToDocument } from './theme/palettes';
 import { ThreeStage, type ThreeStageHandle } from './three/ThreeStage';
 import { startBuildFreshnessMonitor } from './utils/buildFreshness';
+import { usePwaInstall } from './utils/usePwaInstall';
 import { useViewportFlags } from './utils/viewport';
+
+type AppView = 'HOME' | 'READER';
 
 type UndoAction =
   | { kind: 'highlight'; label: string; item: HighlightItem }
   | { kind: 'note'; label: string; item: MarginNoteItem }
   | { kind: 'bookmark'; label: string; item: BookmarkItem };
+
+const NON_PASSAGE_HASHES = new Set(['', 'home', 'books-index', 'main-content']);
+
+function isLikelyPassageHash(rawHash: string): boolean {
+  const clean = rawHash.replace(/^#/, '').trim().toLowerCase();
+  return !NON_PASSAGE_HASHES.has(clean);
+}
+
+function parsePassageHash(
+  rawHash: string,
+  allBooks: BookEntity[],
+): { book: BookEntity; chapter: number; verse: number | null } | null {
+  const hash = rawHash.replace(/^#/, '').trim();
+  if (!hash || NON_PASSAGE_HASHES.has(hash.toLowerCase())) return null;
+  const parts = hash.split('/').filter(Boolean);
+  const codeOrName = parts[0]?.toLowerCase();
+  const matched = allBooks.find(
+    (b) =>
+      b.code.toLowerCase() === codeOrName ||
+      b.name.toLowerCase().replace(/\s+/g, '') === codeOrName?.replace(/\s+/g, '') ||
+      b.shortName.toLowerCase().replace(/\s+/g, '') === codeOrName?.replace(/\s+/g, ''),
+  );
+  if (!matched) return null;
+  return {
+    book: matched,
+    chapter: Math.max(1, Math.min(Number(parts[1]) || 1, matched.chapterCount)),
+    verse: parts[2] ? Number(parts[2]) || null : null,
+  };
+}
 
 function downloadTextFile(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime });
@@ -101,7 +137,12 @@ export function App() {
     applyPaletteToDocument(palette, font);
   }, [palette, font]);
 
-  // Core navigation state
+  // Core view & navigation state
+  const [activeView, setActiveView] = useState<AppView>(() =>
+    isLikelyPassageHash(window.location.hash) ? 'READER' : 'HOME',
+  );
+  const activeViewRef = useRef<AppView>(activeView);
+  activeViewRef.current = activeView;
   const [books, setBooks] = useState<BookEntity[]>([]);
   const [bookContent, setBookContent] = useState<BookContent | null>(null);
   const [loadedBooks, setLoadedBooks] = useState<BookContent[]>([]);
@@ -128,17 +169,15 @@ export function App() {
   const loadingBookIdsRef = useRef<Set<number>>(new Set());
   const loadedBooksRef = useRef<BookContent[]>([]);
   loadedBooksRef.current = loadedBooks;
-  const initialStartupSettingsRef = useRef({
-    canonOrder: settings.canonOrder,
-    lastRead: settings.lastRead,
-  });
 
   // Native dialogs
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerInitialBookId, setPickerInitialBookId] = useState<number | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchInitialQuery, setSearchInitialQuery] = useState<string | undefined>(undefined);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
 
   // Reader interaction state
   const [activeSelection, setActiveSelection] = useState<ActiveTextSelection | null>(null);
@@ -149,7 +188,32 @@ export function App() {
 
   const canAutoReloadRef = useRef(true);
   canAutoReloadRef.current =
-    !pickerOpen && !searchOpen && !archiveOpen && !settingsOpen && !activeSelection;
+    !pickerOpen &&
+    !searchOpen &&
+    !archiveOpen &&
+    !settingsOpen &&
+    !installGuideOpen &&
+    !activeSelection;
+
+  const pwaInstall = usePwaInstall(() => {
+    setInstallGuideOpen(false);
+    setToast('Berean Standard Bible added to your device');
+  });
+
+  const handleInstallApp = useCallback(() => {
+    if (pwaInstall.installing) return;
+    void pwaInstall.promptInstall().then((outcome) => {
+      if (outcome === 'installed') {
+        setToast('Berean Standard Bible added to your device');
+      } else if (outcome === 'dismissed') {
+        setToast('App installation canceled');
+      } else if (outcome === 'manual') {
+        setInstallGuideOpen(true);
+      } else {
+        setInstallGuideOpen(true);
+      }
+    });
+  }, [pwaInstall]);
 
   useEffect(() => {
     return startBuildFreshnessMonitor({
@@ -227,10 +291,9 @@ export function App() {
     [updateSettings],
   );
 
-  // Initial startup (check URL hash #JHN/3/16 or persisted lastRead)
+  // Initial startup (load books index; open reader immediately only for deep-link hashes like #JHN/3/16)
   useEffect(() => {
     let cancelled = false;
-    const { lastRead } = initialStartupSettingsRef.current;
     (async () => {
       setLoading(true);
       setLoadError(null);
@@ -239,31 +302,16 @@ export function App() {
         if (cancelled) return;
         setBooks(allBooks);
 
-        let startBookId = lastRead.bookId;
-        let startChapter = lastRead.chapterNumber;
-        let startVerse: number | null = lastRead.verseNumber;
-
-        const hash = window.location.hash.replace(/^#/, '').trim();
-        if (hash) {
-          const parts = hash.split('/').filter(Boolean);
-          const codeOrName = parts[0]?.toLowerCase();
-          const matched = allBooks.find(
-            (b) =>
-              b.code.toLowerCase() === codeOrName ||
-              b.name.toLowerCase().replace(/\s+/g, '') === codeOrName?.replace(/\s+/g, '') ||
-              b.shortName.toLowerCase().replace(/\s+/g, '') === codeOrName?.replace(/\s+/g, ''),
-          );
-          if (matched) {
-            startBookId = matched.id;
-            startChapter = Math.max(1, Math.min(Number(parts[1]) || 1, matched.chapterCount));
-            startVerse = parts[2] ? Number(parts[2]) || null : null;
-          }
+        const hashMatch = parsePassageHash(window.location.hash, allBooks);
+        if (!hashMatch) {
+          setActiveView('HOME');
+          return;
         }
 
-        const loaded = await bibleRepo.getBookContent(startBookId);
+        const loaded = await bibleRepo.getBookContent(hashMatch.book.id);
         if (cancelled) return;
-        const clampedCh = Math.max(1, Math.min(startChapter, loaded.book.chapterCount));
-        let resolvedVerse = startVerse;
+        const clampedCh = Math.max(1, Math.min(hashMatch.chapter, loaded.book.chapterCount));
+        let resolvedVerse = hashMatch.verse;
         if (resolvedVerse != null) {
           const omitted = loaded.omittedByVerse.get(verseKey(clampedCh, resolvedVerse));
           if (omitted) {
@@ -282,6 +330,8 @@ export function App() {
         setLoadedBooks([loaded]);
         setCurrentChapter(clampedCh);
         setTargetVerse(resolvedVerse);
+        setLandingEdge('start');
+        setActiveView('READER');
       } catch (err) {
         if (!cancelled) {
           setLoadError(err instanceof Error ? err.message : 'Unable to load Berean Standard Bible.');
@@ -297,13 +347,27 @@ export function App() {
 
   // Sync document title & URL hash
   useEffect(() => {
+    if (activeView === 'HOME') {
+      document.title = 'Berean Standard Bible — BSB';
+      return;
+    }
     if (!bookContent) return;
     document.title = `${bookContent.book.name} ${currentChapter} — BSB`;
     const nextHash = `#${bookContent.book.code}/${currentChapter}`;
     if (window.location.hash !== nextHash) {
       window.history.replaceState(null, '', nextHash);
     }
-  }, [bookContent, currentChapter]);
+  }, [activeView, bookContent, currentChapter]);
+
+  const openHome = useCallback((pushHistory = true) => {
+    setActiveSelection(null);
+    setHistoryMenuOpen(false);
+    setChromeRevealed(false);
+    setActiveView('HOME');
+    if (pushHistory && window.location.hash) {
+      window.history.pushState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+  }, []);
 
   const navigateTo = useCallback(
     async (
@@ -311,13 +375,16 @@ export function App() {
       chapter: number,
       verse?: number,
       recordHistory = true,
-      edge: 'start' | 'end' = 'start',
+      edge: 'restore' | 'start' | 'end' = 'start',
       animDir: 1 | -1 | 0 = 0,
+      pushHashEntry = false,
     ) => {
       const reqId = ++navReqIdRef.current;
+      const comingFromHome = activeViewRef.current === 'HOME';
       const bookChanged = bookContent != null && bookContent.book.id !== bookId;
       const departVerse = activeSelection?.startVerse ?? (targetVerse && targetVerse > 1 ? targetVerse : 1);
       if (
+        !comingFromHome &&
         recordHistory &&
         bookContent &&
         (bookChanged || currentChapter !== chapter || (verse != null && verse !== departVerse))
@@ -372,8 +439,8 @@ export function App() {
         setOmittedNotice(null);
       }
 
-      let dir: 1 | -1 | 0 = animDir;
-      if (dir === 0 && bookContent) {
+      let dir: 1 | -1 | 0 = comingFromHome ? 0 : animDir;
+      if (!comingFromHome && dir === 0 && bookContent) {
         if (bookChanged) {
           const curIdx = books.findIndex((b) => b.id === bookContent.book.id);
           const nextIdx = books.findIndex((b) => b.id === bookId);
@@ -391,7 +458,16 @@ export function App() {
         stageRef.current?.triggerPageSweep(dir);
       }
 
-      setLandingEdge(resolvedVerse && resolvedVerse > 1 ? 'start' : edge);
+      if (comingFromHome || pushHashEntry) {
+        const nextHash = `#${loaded.book.code}/${clampedCh}`;
+        if (window.location.hash !== nextHash) {
+          window.history.pushState(null, '', nextHash);
+        }
+      }
+
+      setLandingEdge(
+        edge === 'restore' ? 'restore' : resolvedVerse && resolvedVerse > 1 ? 'start' : edge,
+      );
       setChapterEnterDir(dir);
       if (dir !== 0) {
         setChapterAnimNonce((n) => n + 1);
@@ -401,40 +477,46 @@ export function App() {
       setCurrentChapter(clampedCh);
       setTargetVerse(resolvedVerse);
       setScrollNonce((n) => n + 1);
-      recordVisit(loaded.book.id, loaded.book.name, clampedCh, resolvedVerse ?? 1);
-      updateReadingPosition({
-        bookId: loaded.book.id,
-        bookName: loaded.book.name,
-        chapterNumber: clampedCh,
-        verseNumber: resolvedVerse ?? 1,
-        spreadIndex: 0,
-        scrollRatio: 0,
-      });
+      setActiveView('READER');
+      recordVisit(loaded.book.id, loaded.book.name, clampedCh, resolvedVerse ?? 1, edge === 'restore');
+      if (edge !== 'restore') {
+        updateReadingPosition({
+          bookId: loaded.book.id,
+          bookName: loaded.book.name,
+          chapterNumber: clampedCh,
+          verseNumber: resolvedVerse ?? 1,
+          spreadIndex: 0,
+          scrollRatio: 0,
+        });
+      }
     },
     [bookContent, books, currentChapter, targetVerse, activeSelection, pushJumpHistory, recordVisit, updateReadingPosition],
   );
 
-  // Respond to manual URL hash navigation (#PSA/23, #ACT/8/37, #2PE/1)
+  // Respond to manual URL hash navigation & browser back/forward (#PSA/23, #ACT/8/37, or empty/home)
   useEffect(() => {
-    const onHashChange = () => {
-      const hash = window.location.hash.replace(/^#/, '').trim();
-      if (!hash || books.length === 0) return;
-      const parts = hash.split('/').filter(Boolean);
-      const codeOrName = parts[0]?.toLowerCase();
-      const matched = books.find(
-        (b) =>
-          b.code.toLowerCase() === codeOrName ||
-          b.name.toLowerCase().replace(/\s+/g, '') === codeOrName?.replace(/\s+/g, '') ||
-          b.shortName.toLowerCase().replace(/\s+/g, '') === codeOrName?.replace(/\s+/g, ''),
-      );
+    const syncFromUrl = () => {
+      const rawHash = window.location.hash.replace(/^#/, '').trim();
+      const lower = rawHash.toLowerCase();
+      if (lower === 'books-index' || lower === 'main-content') return;
+      if (!rawHash || lower === 'home') {
+        if (activeViewRef.current !== 'HOME') {
+          openHome(false);
+        }
+        return;
+      }
+      if (books.length === 0) return;
+      const matched = parsePassageHash(window.location.hash, books);
       if (!matched) return;
-      const ch = Math.max(1, Math.min(Number(parts[1]) || 1, matched.chapterCount));
-      const v = parts[2] ? Number(parts[2]) || undefined : undefined;
-      navigateTo(matched.id, ch, v, false, 'start');
+      void navigateTo(matched.book.id, matched.chapter, matched.verse ?? undefined, false, 'start');
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, [books, navigateTo]);
+    window.addEventListener('hashchange', syncFromUrl);
+    window.addEventListener('popstate', syncFromUrl);
+    return () => {
+      window.removeEventListener('hashchange', syncFromUrl);
+      window.removeEventListener('popstate', syncFromUrl);
+    };
+  }, [books, navigateTo, openHome]);
 
   const curBookIdx = bookContent ? books.findIndex((b) => b.id === bookContent.book.id) : -1;
   const hasPrevBook = curBookIdx > 0;
@@ -587,6 +669,8 @@ export function App() {
         setPickerOpen(false);
         setArchiveOpen(false);
         setSettingsOpen(false);
+        setInstallGuideOpen(false);
+        setSearchInitialQuery(undefined);
         setSearchOpen(true);
         return;
       }
@@ -595,7 +679,7 @@ export function App() {
       const targetEl = e.target as HTMLElement | null;
       const tag = targetEl?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || targetEl?.isContentEditable) return;
-      if (pickerOpen || searchOpen || archiveOpen || settingsOpen) return;
+      if (pickerOpen || searchOpen || archiveOpen || settingsOpen || installGuideOpen) return;
 
       const k = e.key;
       const lower = k.toLowerCase();
@@ -606,23 +690,29 @@ export function App() {
         else if (chromeRevealed) setChromeRevealed(false);
       } else if (k === '/') {
         e.preventDefault();
+        setSearchInitialQuery(undefined);
         setSearchOpen(true);
       } else if (lower === 'b' || lower === 'g') {
         e.preventDefault();
         setPickerInitialBookId(null);
         setPickerOpen(true);
-      } else if (lower === 'm') {
-        e.preventDefault();
-        updateSettings((s) => ({
-          ...s,
-          readingMode: s.readingMode === 'PAGINATED' ? 'SCROLL' : 'PAGINATED',
-        }));
       } else if (lower === 't') {
         e.preventDefault();
         setSettingsOpen(true);
       } else if (lower === 'a') {
         e.preventDefault();
         setArchiveOpen(true);
+      } else if (activeView === 'HOME') {
+        return;
+      } else if (lower === 'h') {
+        e.preventDefault();
+        openHome(true);
+      } else if (lower === 'm') {
+        e.preventDefault();
+        updateSettings((s) => ({
+          ...s,
+          readingMode: s.readingMode === 'PAGINATED' ? 'SCROLL' : 'PAGINATED',
+        }));
       } else if (k === '[') {
         e.preventDefault();
         stepChapter(-1, 'start');
@@ -667,10 +757,12 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    activeView,
     pickerOpen,
     searchOpen,
     archiveOpen,
     settingsOpen,
+    installGuideOpen,
     activeSelection,
     historyMenuOpen,
     chromeRevealed,
@@ -679,6 +771,7 @@ export function App() {
     updateSettings,
     handleStepFontSize,
     stepChapter,
+    openHome,
   ]);
 
   const activeSelectionRef = useRef<ActiveTextSelection | null>(null);
@@ -914,9 +1007,48 @@ export function App() {
     [],
   );
 
+  const handleResumeReading = useCallback(() => {
+    const lr = settings.lastRead;
+    void navigateTo(
+      lr.bookId,
+      lr.chapterNumber,
+      lr.verseNumber > 1 ? lr.verseNumber : undefined,
+      false,
+      'restore',
+      0,
+      true,
+    );
+  }, [settings.lastRead, navigateTo]);
+
+  const handleOpenSearchFromHome = useCallback(
+    (initialQuery?: string) => {
+      if (initialQuery && settings.searchScope === 'CURRENT_BOOK') {
+        updateSettings((s) => ({ ...s, searchScope: 'ALL' }));
+      }
+      setSearchInitialQuery(initialQuery);
+      setSearchOpen(true);
+    },
+    [settings.searchScope, updateSettings],
+  );
+
+  const handleOpenArchiveFromHome = useCallback(
+    (tab?: ArchiveTab) => {
+      if (tab) {
+        updateSettings((s) => ({ ...s, archiveTab: tab }));
+      }
+      setArchiveOpen(true);
+    },
+    [updateSettings],
+  );
+
+  const handleCopyQuote = useCallback((text: string, label: string) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setToast(`Copied ${label}`);
+  }, []);
+
   return (
     <div
-      className={`app-shell${chromeRevealed ? ' app-shell--chrome-revealed' : ''}${isPhoneLandscape ? ' app-shell--phone-landscape' : ''}`}
+      className={`app-shell${chromeRevealed && activeView === 'READER' ? ' app-shell--chrome-revealed' : ''}${isPhoneLandscape ? ' app-shell--phone-landscape' : ''}`}
     >
       {/* Pure Three.js Atmospheric Light & 3D Transition Animation Stage (Zero 3D books/pages) */}
       <ThreeStage
@@ -930,7 +1062,7 @@ export function App() {
         Skip to content
       </a>
 
-      {!chromeRevealed && (
+      {activeView === 'READER' && !chromeRevealed && (
         <button
           type="button"
           className="fullscreen-menu-reveal"
@@ -942,227 +1074,264 @@ export function App() {
         </button>
       )}
 
-      {/* Minimal Architectural Header */}
-      <header className="top-bar">
-        <div className="top-bar__left">
-          <button
-            type="button"
-            className="passage-trigger"
-            onClick={() => {
-              setPickerInitialBookId(null);
-              setPickerOpen(true);
-            }}
-            title="Books & Chapters (B)"
-          >
-            <IconBooks size={16} />
-            <span>{bookContent?.book.name ?? 'Berean Standard Bible'}</span>
-            {bookContent && <span className="passage-trigger__chapter">{currentChapter}</span>}
-          </button>
+      {/* Minimal Architectural Header (Reader Mode) */}
+      {activeView === 'READER' && (
+        <header className="top-bar">
+          <div className="top-bar__left">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Home and Index"
+              title="Home & Index (H)"
+              onClick={() => openHome(true)}
+            >
+              <IconHome size={17} />
+            </button>
 
-          {(() => {
-            const jumpHistory = archive.jumpHistory;
-            const triggerEntry =
-              jumpHistory.find(
-                (h) => !(h.bookId === bookContent?.book.id && h.chapterNumber === currentChapter),
-              ) ?? jumpHistory[0];
-            if (!triggerEntry) return null;
-            return (
-              <div className="history-wrap" ref={historyWrapRef}>
-                <button
-                  type="button"
-                  className="editorial-btn editorial-btn--compact history-trigger"
-                  title={`History (${jumpHistory.length})`}
-                  aria-label={`History (${jumpHistory.length})`}
-                  aria-expanded={historyMenuOpen}
-                  onClick={() => setHistoryMenuOpen((v) => !v)}
-                >
-                  <IconHistory size={14} />
-                  <span>{triggerEntry.label}</span>
-                  {jumpHistory.length > 1 && (
-                    <span className="history-count">{jumpHistory.length}</span>
-                  )}
-                  <IconChevronDown size={12} />
-                </button>
+            <button
+              type="button"
+              className="passage-trigger"
+              onClick={() => {
+                setPickerInitialBookId(null);
+                setPickerOpen(true);
+              }}
+              title="Books & Chapters (B)"
+            >
+              <IconBooks size={16} />
+              <span>{bookContent?.book.name ?? 'Berean Standard Bible'}</span>
+              {bookContent && <span className="passage-trigger__chapter">{currentChapter}</span>}
+            </button>
 
-                {historyMenuOpen && (
-                  <div className="history-menu" role="menu" aria-label="Reading history">
-                    <div className="history-menu__head">
-                      <span>History</span>
-                      <button
-                        type="button"
-                        className="text-action"
-                        onClick={() => {
-                          clearJumpHistory();
-                          setHistoryMenuOpen(false);
-                        }}
-                      >
-                        Clear
-                      </button>
-                    </div>
-                    {jumpHistory.map((pt, idx) => {
-                      const isCurrent =
-                        bookContent?.book.id === pt.bookId && currentChapter === pt.chapterNumber;
-                      return (
+            {(() => {
+              const jumpHistory = archive.jumpHistory;
+              const triggerEntry =
+                jumpHistory.find(
+                  (h) => !(h.bookId === bookContent?.book.id && h.chapterNumber === currentChapter),
+                ) ?? jumpHistory[0];
+              if (!triggerEntry) return null;
+              return (
+                <div className="history-wrap" ref={historyWrapRef}>
+                  <button
+                    type="button"
+                    className="editorial-btn editorial-btn--compact history-trigger"
+                    title={`History (${jumpHistory.length})`}
+                    aria-label={`History (${jumpHistory.length})`}
+                    aria-expanded={historyMenuOpen}
+                    onClick={() => setHistoryMenuOpen((v) => !v)}
+                  >
+                    <IconHistory size={14} />
+                    <span>{triggerEntry.label}</span>
+                    {jumpHistory.length > 1 && (
+                      <span className="history-count">{jumpHistory.length}</span>
+                    )}
+                    <IconChevronDown size={12} />
+                  </button>
+
+                  {historyMenuOpen && (
+                    <div className="history-menu" role="menu" aria-label="Reading history">
+                      <div className="history-menu__head">
+                        <span>History</span>
                         <button
-                          key={`${pt.bookId}:${pt.chapterNumber}:${pt.verseNumber}:${idx}`}
                           type="button"
-                          role="menuitem"
-                          className={`history-menu__item ${isCurrent ? 'is-current' : ''}`}
+                          className="text-action"
                           onClick={() => {
+                            clearJumpHistory();
                             setHistoryMenuOpen(false);
-                            void navigateTo(pt.bookId, pt.chapterNumber, pt.verseNumber, true);
                           }}
                         >
-                          <IconHistory size={13} />
-                          <span>{pt.label}</span>
-                          {isCurrent && <span className="history-menu__badge">Current</span>}
+                          Clear
                         </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-        </div>
-
-        <div className="top-bar__right">
-          <div className="segmented-group" role="group" aria-label="Reading mode">
-            <button
-              type="button"
-              aria-pressed={settings.readingMode === 'PAGINATED'}
-              className={`editorial-btn editorial-btn--compact ${settings.readingMode === 'PAGINATED' ? 'is-active' : ''}`}
-              onClick={() => updateSettings((s) => ({ ...s, readingMode: 'PAGINATED' }))}
-              title="Paginated Pages (M)"
-            >
-              <IconCodex size={15} />
-              <span>Pages</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={settings.readingMode === 'SCROLL'}
-              className={`editorial-btn editorial-btn--compact ${settings.readingMode === 'SCROLL' ? 'is-active' : ''}`}
-              onClick={() => updateSettings((s) => ({ ...s, readingMode: 'SCROLL' }))}
-              title="Continuous Scroll (M)"
-            >
-              <IconScroll size={15} />
-              <span>Scroll</span>
-            </button>
+                      </div>
+                      {jumpHistory.map((pt, idx) => {
+                        const isCurrent =
+                          bookContent?.book.id === pt.bookId && currentChapter === pt.chapterNumber;
+                        return (
+                          <button
+                            key={`${pt.bookId}:${pt.chapterNumber}:${pt.verseNumber}:${idx}`}
+                            type="button"
+                            role="menuitem"
+                            className={`history-menu__item ${isCurrent ? 'is-current' : ''}`}
+                            onClick={() => {
+                              setHistoryMenuOpen(false);
+                              void navigateTo(pt.bookId, pt.chapterNumber, pt.verseNumber, true);
+                            }}
+                          >
+                            <IconHistory size={13} />
+                            <span>{pt.label}</span>
+                            {isCurrent && <span className="history-menu__badge">Current</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Search Scripture"
-            title="Search (/ or Ctrl+K)"
-            onClick={() => setSearchOpen(true)}
-          >
-            <IconSearch size={18} />
-          </button>
-
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Study Archive"
-            title="Study Archive (A)"
-            onClick={() => setArchiveOpen(true)}
-          >
-            <IconArchive size={18} />
-          </button>
-
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Typography and Settings"
-            title="Typography & Settings (T)"
-            onClick={() => setSettingsOpen(true)}
-          >
-            <IconType size={18} />
-          </button>
-        </div>
-      </header>
-
-      {/* Main Crisp Editorial Reading Workspace */}
-      <main id="main-content" className="stage-main" tabIndex={-1}>
-        {loading && <div className="loading-banner">Opening Berean Standard Bible…</div>}
-
-        {!loading && loadError && !bookContent && (
-          <div className="loading-banner" role="alert">
-            <div style={{ textAlign: 'center', maxWidth: 420, padding: '0 20px' }}>
-              <p style={{ margin: '0 0 12px', textTransform: 'none', letterSpacing: '0.02em' }}>
-                Could not open Berean Standard Bible.
-              </p>
-              <p
-                style={{
-                  margin: '0 0 16px',
-                  fontSize: 12,
-                  opacity: 0.75,
-                  textTransform: 'none',
-                  letterSpacing: 'normal',
-                }}
-              >
-                {loadError}
-              </p>
+          <div className="top-bar__right">
+            <div className="segmented-group" role="group" aria-label="Reading mode">
               <button
                 type="button"
-                className="editorial-btn editorial-btn--primary"
-                onClick={() => setStartupRetryNonce((n) => n + 1)}
+                aria-pressed={settings.readingMode === 'PAGINATED'}
+                className={`editorial-btn editorial-btn--compact ${settings.readingMode === 'PAGINATED' ? 'is-active' : ''}`}
+                onClick={() => updateSettings((s) => ({ ...s, readingMode: 'PAGINATED' }))}
+                title="Paginated Pages (M)"
               >
-                Retry
+                <IconCodex size={15} />
+                <span>Pages</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={settings.readingMode === 'SCROLL'}
+                className={`editorial-btn editorial-btn--compact ${settings.readingMode === 'SCROLL' ? 'is-active' : ''}`}
+                onClick={() => updateSettings((s) => ({ ...s, readingMode: 'SCROLL' }))}
+                title="Continuous Scroll (M)"
+              >
+                <IconScroll size={15} />
+                <span>Scroll</span>
               </button>
             </div>
-          </div>
-        )}
 
-        {!loading && bookContent && (
-          <ScrollReader
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Search Scripture"
+              title="Search (/ or Ctrl+K)"
+              onClick={() => {
+                setSearchInitialQuery(undefined);
+                setSearchOpen(true);
+              }}
+            >
+              <IconSearch size={18} />
+            </button>
+
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Study Archive"
+              title="Study Archive (A)"
+              onClick={() => setArchiveOpen(true)}
+            >
+              <IconArchive size={18} />
+            </button>
+
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Typography and Settings"
+              title="Typography & Settings (T)"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <IconType size={18} />
+            </button>
+          </div>
+        </header>
+      )}
+
+      {/* Main Workspace: Home/Index or Crisp Editorial Reader */}
+      <main id="main-content" className="stage-main" tabIndex={-1}>
+        {activeView === 'HOME' ? (
+          <HomePage
             books={books}
-            bookContent={bookContent}
-            loadedBooks={loadedBooks}
-            chapterNumber={currentChapter}
-            targetVerse={targetVerse}
-            scrollNonce={scrollNonce}
-            landingEdge={landingEdge}
-            chapterEnterDir={chapterEnterDir}
-            chapterAnimNonce={chapterAnimNonce}
-            hasPrevChapter={hasPrevChapter}
-            hasNextChapter={hasNextChapter}
-            hasPrevBook={hasPrevBook}
-            hasNextBook={hasNextBook}
-            omittedNotice={omittedNotice}
-            initialPageIndex={settings.lastRead.spreadIndex ?? 0}
-            initialScrollRatio={settings.lastRead.scrollRatio ?? 0}
-            settings={settings}
-            palette={palette}
             archive={archive}
-            activeSelection={activeSelection}
-            navRef={readerNavRef}
-            onClearOmittedNotice={handleClearOmittedNotice}
-            onSelectVerseWord={handleSelectVerseWord}
-            onSelectVerse={handleSelectVerse}
-            onSelectWholeVerse={handleSelectWholeVerse}
-            onRevealChrome={handleRevealChrome}
-            onClearSelection={handleClearSelection}
-            onApplyHighlight={handleApplyHighlight}
-            onRemoveHighlight={handleRemoveHighlightFromReader}
-            onSaveNote={handleSaveNoteFromSelection}
-            onSaveNoteForVerse={handleSaveNoteForVerse}
-            onToggleBookmark={handleToggleBookmarkFromSelection}
-            onCopySelection={handleCopySelection}
-            onUpdateCopyFormat={handleUpdateCopyFormat}
-            onPrevChapter={handlePrevChapter}
-            onNextChapter={handleNextChapter}
-            onPrevBook={handlePrevBook}
-            onNextBook={handleNextBook}
-            onEnsureNextBook={ensureNextBook}
-            onEnsurePrevBook={ensurePrevBook}
-            onActiveScrollChapter={handleActiveScrollChapter}
-            onScrubToPassage={handleScrubToPassage}
-            onJumpTo={handleJumpTo}
-            onPersistPosition={handlePersistPosition}
-            onPageTurnAnimation={handlePageTurnAnimation}
-            onStepFontSize={handleStepFontSize}
+            settings={settings}
+            loading={loading}
+            loadError={loadError}
+            pwaInstalled={pwaInstall.isInstalled}
+            pwaInstalling={pwaInstall.installing}
+            onInstallApp={handleInstallApp}
+            onRetryLoad={() => setStartupRetryNonce((n) => n + 1)}
+            onResumeReading={handleResumeReading}
+            onOpenPassage={(bId, ch, v) => void navigateTo(bId, ch, v, true, 'start', 0, true)}
+            onOpenSearch={handleOpenSearchFromHome}
+            onOpenArchive={handleOpenArchiveFromHome}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onCopyQuote={handleCopyQuote}
           />
+        ) : (
+          <>
+            {loading && <div className="loading-banner">Opening Berean Standard Bible…</div>}
+
+            {!loading && loadError && !bookContent && (
+              <div className="loading-banner" role="alert">
+                <div style={{ textAlign: 'center', maxWidth: 420, padding: '0 20px' }}>
+                  <p style={{ margin: '0 0 12px', textTransform: 'none', letterSpacing: '0.02em' }}>
+                    Could not open Berean Standard Bible.
+                  </p>
+                  <p
+                    style={{
+                      margin: '0 0 16px',
+                      fontSize: 12,
+                      opacity: 0.75,
+                      textTransform: 'none',
+                      letterSpacing: 'normal',
+                    }}
+                  >
+                    {loadError}
+                  </p>
+                  <button
+                    type="button"
+                    className="editorial-btn editorial-btn--primary"
+                    onClick={() => setStartupRetryNonce((n) => n + 1)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!loading && bookContent && (
+              <ScrollReader
+                books={books}
+                bookContent={bookContent}
+                loadedBooks={loadedBooks}
+                chapterNumber={currentChapter}
+                targetVerse={targetVerse}
+                scrollNonce={scrollNonce}
+                landingEdge={landingEdge}
+                chapterEnterDir={chapterEnterDir}
+                chapterAnimNonce={chapterAnimNonce}
+                hasPrevChapter={hasPrevChapter}
+                hasNextChapter={hasNextChapter}
+                hasPrevBook={hasPrevBook}
+                hasNextBook={hasNextBook}
+                omittedNotice={omittedNotice}
+                initialPageIndex={settings.lastRead.spreadIndex ?? 0}
+                initialScrollRatio={settings.lastRead.scrollRatio ?? 0}
+                settings={settings}
+                palette={palette}
+                archive={archive}
+                activeSelection={activeSelection}
+                navRef={readerNavRef}
+                onClearOmittedNotice={handleClearOmittedNotice}
+                onSelectVerseWord={handleSelectVerseWord}
+                onSelectVerse={handleSelectVerse}
+                onSelectWholeVerse={handleSelectWholeVerse}
+                onRevealChrome={handleRevealChrome}
+                onClearSelection={handleClearSelection}
+                onApplyHighlight={handleApplyHighlight}
+                onRemoveHighlight={handleRemoveHighlightFromReader}
+                onSaveNote={handleSaveNoteFromSelection}
+                onSaveNoteForVerse={handleSaveNoteForVerse}
+                onToggleBookmark={handleToggleBookmarkFromSelection}
+                onCopySelection={handleCopySelection}
+                onUpdateCopyFormat={handleUpdateCopyFormat}
+                onPrevChapter={handlePrevChapter}
+                onNextChapter={handleNextChapter}
+                onPrevBook={handlePrevBook}
+                onNextBook={handleNextBook}
+                onEnsureNextBook={ensureNextBook}
+                onEnsurePrevBook={ensurePrevBook}
+                onActiveScrollChapter={handleActiveScrollChapter}
+                onScrubToPassage={handleScrubToPassage}
+                onJumpTo={handleJumpTo}
+                onPersistPosition={handlePersistPosition}
+                onPageTurnAnimation={handlePageTurnAnimation}
+                onStepFontSize={handleStepFontSize}
+              />
+            )}
+          </>
         )}
       </main>
 
@@ -1199,8 +1368,9 @@ export function App() {
 
       <SearchDialog
         open={searchOpen}
-        currentBookId={bookContent?.book.id ?? 1}
-        currentBookShortName={bookContent?.book.shortName ?? 'Book'}
+        initialQuery={searchInitialQuery}
+        currentBookId={bookContent?.book.id ?? settings.lastRead.bookId ?? 1}
+        currentBookShortName={bookContent?.book.shortName ?? settings.lastRead.bookName ?? 'Book'}
         scope={settings.searchScope}
         onChangeScope={(scope) => updateSettings((s) => ({ ...s, searchScope: scope }))}
         onOpenResult={(bId, ch, v) => navigateTo(bId, ch, v, true)}
@@ -1209,7 +1379,10 @@ export function App() {
           setPickerInitialBookId(bId);
           setPickerOpen(true);
         }}
-        onClose={() => setSearchOpen(false)}
+        onClose={() => {
+          setSearchOpen(false);
+          setSearchInitialQuery(undefined);
+        }}
       />
 
       <ArchiveDialog
@@ -1250,6 +1423,12 @@ export function App() {
           setToast(ok ? 'Restored study archive' : 'Invalid backup JSON file');
         }}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <InstallAppDialog
+        open={installGuideOpen}
+        platformHint={pwaInstall.platformHint}
+        onClose={() => setInstallGuideOpen(false)}
       />
 
       {/* Toast, Undo & Build Update Notification */}

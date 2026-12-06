@@ -1,5 +1,3 @@
-import { IconChevronLeft, IconChevronRight } from '../Icons';
-
 export type ScrubberScope = 'ALL' | 'OT' | 'NT' | 'BOOK';
 
 export interface ScrubberChapterEntry {
@@ -13,10 +11,6 @@ interface ReaderBottomDockProps {
   verseSpanLabel: string;
   pageIndex: number;
   pageCount: number;
-  atBibleStart: boolean;
-  atBibleEnd: boolean;
-  onPrevPage: () => void;
-  onNextPage: () => void;
   scrubberChapters: ScrubberChapterEntry[];
   scrubberScope: ScrubberScope;
   scrubChapterIndex: number | null;
@@ -32,10 +26,6 @@ export function ReaderBottomDock({
   verseSpanLabel,
   pageIndex,
   pageCount,
-  atBibleStart,
-  atBibleEnd,
-  onPrevPage,
-  onNextPage,
   scrubberChapters,
   scrubberScope,
   scrubChapterIndex,
@@ -57,29 +47,9 @@ export function ReaderBottomDock({
       <span className="reader-bottom-dock__span">{verseSpanLabel}</span>
 
       {isPaginated && (
-        <div className="paginated-sheet__pager reader-bottom-dock__pager">
-          <button
-            type="button"
-            className="editorial-btn editorial-btn--compact"
-            onClick={onPrevPage}
-            disabled={atBibleStart}
-            aria-label="Previous page"
-          >
-            <IconChevronLeft size={14} />
-          </button>
-          <span className="paginated-sheet__folio">
-            {pageIndex + 1} / {pageCount}
-          </span>
-          <button
-            type="button"
-            className="editorial-btn editorial-btn--compact"
-            onClick={onNextPage}
-            disabled={atBibleEnd}
-            aria-label="Next page"
-          >
-            <IconChevronRight size={14} />
-          </button>
-        </div>
+        <span className="paginated-sheet__folio">
+          {pageIndex + 1} / {pageCount}
+        </span>
       )}
 
       {scrubberChapters.length > 1 && (

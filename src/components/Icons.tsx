@@ -206,3 +206,44 @@ export function IconMenu({ size = 18, className }: IconProps) {
   );
 }
 
+export function IconHome({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M3.5 10.5 12 3.5l8.5 7" />
+      <path d="M5.5 9v10.5h13V9" />
+      <path d="M10 19.5V14h4v5.5" />
+    </svg>
+  );
+}
+
+export function IconArrowRight({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <line x1="4" y1="12" x2="19" y2="12" />
+      <polyline points="13 6 19 12 13 18" />
+    </svg>
+  );
+}
+
+export function IconShuffle({ size = 15, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <polyline points="16 3 21 3 21 8" />
+      <line x1="4" y1="20" x2="21" y2="3" />
+      <polyline points="21 16 21 21 16 21" />
+      <line x1="15" y1="15" x2="21" y2="21" />
+      <line x1="4" y1="4" x2="9" y2="9" />
+    </svg>
+  );
+}
+
+export function IconInstallApp({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M12 3.5v11" />
+      <polyline points="8 10.5 12 14.5 16 10.5" />
+      <path d="M4.5 15.5V19.5h15v-4" />
+    </svg>
+  );
+}
+

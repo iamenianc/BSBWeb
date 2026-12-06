@@ -446,9 +446,10 @@
   top: 0.05em;
   width: 26px;
   text-align: right;
-  font-size: 0.96em;
+  font-size: clamp(14px, 0.96em, 20px);
   font-weight: 600;
   line-height: 1.5;
+  white-space: nowrap;
   color: var(--bsb-accent);
   user-select: none;
 }
@@ -457,7 +458,7 @@
   .chapter-numeral--margin {
     left: -24px;
     width: 20px;
-    font-size: 0.84em;
+    font-size: clamp(12px, 0.84em, 17px);
   }
 }
 
@@ -700,9 +701,7 @@
 }
 
 .scroll-chapter-section + .scroll-chapter-section {
-  margin-top: 2.4em;
-  padding-top: 2em;
-  border-top: 1px solid color-mix(in srgb, var(--bsb-hairline) 70%, transparent);
+  margin-top: 0.75em;
 }
 
 .book-end-ornament {

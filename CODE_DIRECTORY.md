@@ -20,13 +20,14 @@
 | Path | Purpose |
 | --- | --- |
 | `src/main.tsx` | React root mount wrapped in `StrictMode` and `ErrorBoundary`. |
-| `src/App.tsx` | Top-level orchestrator: URL hash sync (`#BOOK/CH/V`), navigation & jump history, keyboard shortcuts, word selection/highlight/note/bookmark actions, chrome auto-hide, toasts/undo, and build freshness monitor. |
-| `src/styles.css` | CSS entry point importing `src/styles/{base,reader,dialogs,overlays}.css` in cascade order. |
+| `src/App.tsx` | Top-level orchestrator: Home/Reader view routing, URL hash sync (`#BOOK/CH/V`), navigation & jump history, keyboard shortcuts, word selection/highlight/note/bookmark actions, chrome auto-hide, toasts/undo, and build freshness monitor. |
+| `src/styles.css` | CSS entry point importing `src/styles/{base,home,reader,dialogs,overlays}.css` in cascade order. |
 | `src/vite-env.d.ts` | Vite client types and `__APP_BUILD_ID__` global declaration. |
 
 #### Components (`src/components/`)
 | Path | Purpose |
 | --- | --- |
+| `HomePage.tsx` | Editorial Home / Index landing page: frontispiece masthead, unified passage-jump & search bar, Continue/Begin Reading desk with live BSB excerpts, daily rotating Scripture passage, reading progress & study archive ledger, and complete 66-book index (by literary division or compact canon) with inline chapter & section drawers. |
 | `ScrollReader.tsx` | Core reader workspace: **Paginated** (CSS multi-column + 8-strip curved paper page-turn animation, wheel/swipe/pinch-to-zoom) and **Scroll** (multi-book lazy prefetch) modes. |
 | `ChapterBlocks.tsx` | Memoized `ChapterSection` renderer for USFM-style blocks (prose, poetry, headings, acrostics, drop/margin chapter numerals), red-letter spans, word-level highlight/selection overlays, caret tap-to-word resolution, and apparatus markers. |
 | `reader/ReaderBottomDock.tsx` | Bottom reading dock with live verse span, paginated folio pager, and 1,189-chapter scrubber. |
@@ -38,6 +39,7 @@
 | `dialogs/SearchDialog.tsx` | Scoped full-text search, reference jump, and book-name matching dialog. |
 | `dialogs/ArchiveDialog.tsx` | Tabbed Study Archive (highlights, notes, bookmarks, reading history). |
 | `dialogs/DisplaySettingsDialog.tsx` | Themes, fonts, typography, layout, animation toggles, and JSON/Markdown backup/export. |
+| `dialogs/InstallAppDialog.tsx` | Native `<dialog>` PWA installation guide fallback for browsers without programmatic install prompts (e.g., iOS/macOS Safari). |
 | `Icons.tsx` / `ErrorBoundary.tsx` | Minimal inline SVG icon set and top-level React error boundary. |
 
 #### Data, Workers, Theme, Stage & Utilities
@@ -48,12 +50,14 @@
 | `src/data/idbArchive.ts` | IndexedDB mirror (`readArchiveFromIdb`, `writeArchiveToIdb`) and `navigator.storage.persist()` helper. |
 | `src/data/userStore.ts` | `useUserArchive` hook: splits high-frequency reading position from full archive saves, mirrors archive to IndexedDB + `localStorage` with cross-tab sync, schema sanitization, undo restore, and JSON/Markdown import/export. |
 | `src/data/bibleRepository.ts` | Cached loader for static Bible assets (`books.json`, `books/{1..66}.json`), cross-ref previews, book alias matching, reference parsing, and Web Worker search bridge (with main-thread fallback). |
+| `src/data/homePassages.ts` | Curated daily passage rotation, quick-start passages, and Protestant canon literary division order for `HomePage`. |
 | `src/data/wordAnchor.ts` | Word tokenization (`tokenizeWords`), quote extraction (`buildWordAnchor`), and multi-segment character-range resolution. |
 | `src/workers/searchWorker.ts` | Module Web Worker that fetches/parses `search_verses.tsv` off the main thread and scores matches by phrase, word-boundary, term-order, and brevity relevance. |
 | `src/theme/palettes.ts` | Single source of truth for 8 color palettes, 4 highlight pigments, 6 font definitions, and `applyPaletteToDocument`. |
 | `src/three/AmbientStage.ts` | Lightweight 2D Canvas atmospheric stage: rag-paper grain, warm lamp glow, drifting dust motes, page-turn breeze impulses, and book-jump radial ripples (honors `prefers-reduced-motion` and coarse-pointer FPS caps). |
 | `src/three/ThreeStage.tsx` | React wrapper mounting `AmbientStage` and exposing `triggerPageSweep` / `triggerBookRipple` via `stageRef`. |
 | `src/utils/buildFreshness.ts` | Polls `./version.json` on startup, visibility change, reconnect, and interval; auto-reloads when idle or shows a Refresh toast. |
+| `src/utils/usePwaInstall.ts` | Progressive PWA install hook supporting `navigator.install()`, `beforeinstallprompt`, standalone detection, and platform-specific fallback guidance. |
 | `src/utils/viewport.ts` | `useViewportFlags` and phone portrait/landscape viewport detection helpers. |
 
 ### Static Assets (`public/`)
@@ -63,7 +67,7 @@
 | `public/bible/books/1.json`–`66.json` | Per-book structured bundles (chapters, blocks, verse segments, inline spans, footnotes, cross-refs, omitted verses). |
 | `public/bible/search_verses.tsv` | Tab-separated full-text verse corpus loaded by the search Web Worker. |
 | `public/fonts/` | Self-hosted WOFF2 variable/static fonts (Literata, EB Garamond, Source Serif 4, Spectral, Alegreya, Atkinson Hyperlegible) + `fonts.css`. |
-| `public/manifest.json` | Standalone PWA web app manifest. |
+| `public/manifest.json` | Standalone PWA web app manifest (`id`, `start_url`, `icons` in `public/icons/`). |
 
 ---
 <div style="page-break-before: always;"></div>
@@ -85,7 +89,7 @@
 - **Integrated 1,189-Chapter Scrubber:** Scrub across the whole Bible, OT, NT, or current book directly from the reader dock.
 - **URL Hash Deep Links & Jump History:** Bookmarkable `#BOOK/CH/V` hashes, browser hashchange support, and a persistent dropdown of up to 25 jump-history locations.
 - **Off-Main-Thread Full-Text Search (`/` or `Ctrl+K`):** Web Worker search over `search_verses.tsv` with relevance ranking (exact phrase, word boundaries, term order, brevity), quoted phrases, scope filters (`All`, `OT`, `NT`, `Current Book`), genre filter, case-sensitive `LORD` matching, plus direct reference and book-name matches.
-- **Keyboard Shortcuts:** `B`/`G` (Books), `/` or `Ctrl+K` (Search), `M` (Mode), `T` (Typography/Settings), `A` (Archive), `[`/`]` (Prev/Next chapter), `+`/`-`/`0` (Font size), `Arrow`/`PageUp`/`PageDown`/`Space` (Paginated turns), `Esc` (Dismiss).
+- **Keyboard Shortcuts:** `H` (Home/Index from reader), `B`/`G` (Books), `/` or `Ctrl+K` (Search), `M` (Mode), `T` (Typography/Settings), `A` (Archive), `[`/`]` (Prev/Next chapter), `+`/`-`/`0` (Font size), `Arrow`/`PageUp`/`PageDown`/`Space` (Paginated turns), `Esc` (Dismiss).
 
 ### 4. Study Tools & Apparatus
 - **Word-Level Selection & Highlights:** Tap any word (caret-accurate hit testing) or expand to whole verse; apply 4 archival pigments (`Ochre`, `Sage`, `Slate`, `Rose`) in 3 styles (`Wash`, `Underline`, `Left Bar`), with one-click Undo on removal.
