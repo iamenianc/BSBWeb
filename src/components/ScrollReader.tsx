@@ -247,7 +247,6 @@ export function ScrollReader({
   const scrollChaptersRef = useRef<HTMLElement[]>([]);
   const lastMeasuredSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
   const lastGestureAtRef = useRef<number>(0);
-  const singleTapTimerRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ time: number; x: number; y: number; count: number } | null>(null);
 
   const refSheetReqIdRef = useRef(0);
@@ -690,7 +689,17 @@ export function ScrollReader({
       if (pending.edge === 'end') {
         resolvedIdx = Math.max(0, metrics.total - 1);
       } else if (pending.edge === 'restore') {
-        resolvedIdx = Math.max(0, Math.min(metrics.total - 1, initialPageIndexRef.current));
+        const savedIdx = initialPageIndexRef.current;
+        if (savedIdx > 0 || (pending.chapter <= 1 && (!pending.verse || pending.verse <= 1))) {
+          resolvedIdx = Math.max(0, Math.min(metrics.total - 1, savedIdx));
+        } else {
+          resolvedIdx = findPaginatedPageForLocation(
+            pending.chapter,
+            pending.verse,
+            metrics.step,
+            metrics.total,
+          );
+        }
       } else {
         resolvedIdx = findPaginatedPageForLocation(
           pending.chapter,
@@ -1391,13 +1400,21 @@ export function ScrollReader({
       if (currentLandingEdge === 'end') {
         targetPg = Math.max(0, total - 1);
       } else if (currentLandingEdge === 'restore') {
-        targetPg = Math.max(0, Math.min(total - 1, initialPageIndexRef.current));
+        const savedIdx = initialPageIndexRef.current;
+        if (savedIdx > 0 || (chapterNumber <= 1 && (!targetVerse || targetVerse <= 1))) {
+          targetPg = Math.max(0, Math.min(total - 1, savedIdx));
+        } else {
+          targetPg = findPaginatedPageForLocation(chapterNumber, targetVerse, step, total);
+        }
       } else {
         targetPg = findPaginatedPageForLocation(chapterNumber, targetVerse, step, total);
       }
       setPageIndex(targetPg);
       pageIndexRef.current = targetPg;
       updatePaginatedSpan(targetPg, step);
+      if (targetPg > 0) {
+        onPersistPosition(targetPg, 0);
+      }
 
       let r2 = 0;
       const r1 = requestAnimationFrame(() => {
@@ -1944,14 +1961,6 @@ export function ScrollReader({
     setScrubChapterIndex(null);
   };
 
-  useEffect(() => {
-    return () => {
-      if (singleTapTimerRef.current !== null) {
-        window.clearTimeout(singleTapTimerRef.current);
-      }
-    };
-  }, []);
-
   const handleWorkspaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isPhonePortrait) return;
     if (performance.now() - lastGestureAtRef.current < 350) return;
@@ -1974,11 +1983,6 @@ export function ScrollReader({
       Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 36;
     const nextCount = withinWindow ? Math.min(3, prev.count + 1) : 1;
 
-    if (singleTapTimerRef.current !== null) {
-      window.clearTimeout(singleTapTimerRef.current);
-      singleTapTimerRef.current = null;
-    }
-
     if (nextCount === 1) {
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
@@ -1986,11 +1990,7 @@ export function ScrollReader({
         return;
       }
       lastTapRef.current = { time: now, x: e.clientX, y: e.clientY, count: 1 };
-      singleTapTimerRef.current = window.setTimeout(() => {
-        singleTapTimerRef.current = null;
-        lastTapRef.current = null;
-        onRevealChrome?.();
-      }, 280);
+      onRevealChrome?.();
       return;
     }
 

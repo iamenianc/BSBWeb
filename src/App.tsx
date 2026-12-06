@@ -1098,7 +1098,9 @@ export function App() {
               title="Books & Chapters (B)"
             >
               <IconBooks size={16} />
-              <span>{bookContent?.book.name ?? 'Berean Standard Bible'}</span>
+              <span className="passage-trigger__book">
+                {bookContent?.book.name ?? 'Berean Standard Bible'}
+              </span>
               {bookContent && <span className="passage-trigger__chapter">{currentChapter}</span>}
             </button>
 

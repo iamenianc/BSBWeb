@@ -44,8 +44,6 @@ interface HomePageProps {
   onCopyQuote: (text: string, label: string) => void;
 }
 
-const TOTAL_BIBLE_CHAPTERS = 1189;
-
 function formatTodayLabel(): string {
   try {
     return new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' }).format(new Date());
@@ -90,6 +88,7 @@ export function HomePage({
 
   // Last-read excerpt state
   const [resumeExcerpt, setResumeExcerpt] = useState<string | null>(null);
+  const [recentSnippets, setRecentSnippets] = useState<Record<string, string>>({});
 
   // Index controls & inline chapter drawer state
   const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('ALL');
@@ -102,22 +101,9 @@ export function HomePage({
 
   const lastRead = settings.lastRead;
 
-  const totalVisitedChapters = useMemo(() => {
-    let total = 0;
-    for (const chapters of Object.values(archive.visitedChaptersByBook)) {
-      total += chapters.length;
-    }
-    return Math.min(total, TOTAL_BIBLE_CHAPTERS);
-  }, [archive.visitedChaptersByBook]);
-
-  const booksStartedCount = useMemo(
-    () => Object.values(archive.visitedChaptersByBook).filter((chs) => chs.length > 0).length,
-    [archive.visitedChaptersByBook],
-  );
-
   const hasReadingHistory =
     archive.history.length > 0 ||
-    totalVisitedChapters > 0 ||
+    Object.values(archive.visitedChaptersByBook).some((chs) => chs.length > 0) ||
     lastRead.bookId !== 1 ||
     lastRead.chapterNumber !== 1 ||
     (lastRead.verseNumber ?? 1) > 1 ||
@@ -260,10 +246,42 @@ export function HomePage({
         chapterNumber: item.chapterNumber,
         verseNumber: item.verseNumber,
       });
-      if (list.length >= 4) break;
+      if (list.length >= 7) break;
     }
     return list;
   }, [archive.history, hasReadingHistory, lastRead.bookId, lastRead.chapterNumber]);
+
+  useEffect(() => {
+    if (recentChapters.length === 0) {
+      setRecentSnippets({});
+      return;
+    }
+    let cancelled = false;
+    Promise.all(
+      recentChapters.map(async (item) => {
+        const key = `${item.bookId}:${item.chapterNumber}:${item.verseNumber}`;
+        try {
+          const content = await bibleRepo.getBookContent(item.bookId);
+          const maxV = content.maxVerseForChapter(item.chapterNumber);
+          const startV = Math.min(Math.max(1, item.verseNumber || 1), maxV);
+          const text = cleanVerseText(content.verseText(item.chapterNumber, startV));
+          return [key, text] as const;
+        } catch {
+          return [key, ''] as const;
+        }
+      }),
+    ).then((entries) => {
+      if (cancelled) return;
+      const next: Record<string, string> = {};
+      for (const [k, v] of entries) {
+        if (v) next[k] = v;
+      }
+      setRecentSnippets(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [recentChapters]);
 
   const recentStudyMarks = useMemo(() => {
     const marks: Array<{
@@ -387,10 +405,6 @@ export function HomePage({
     onOpenSearch(trimmed);
   };
 
-  const progressPct = ((totalVisitedChapters / TOTAL_BIBLE_CHAPTERS) * 100).toFixed(
-    totalVisitedChapters > 0 && totalVisitedChapters < 12 ? 1 : 0,
-  );
-
   const renderChapterDrawer = (book: BookEntity) => {
     const visited = new Set(archive.visitedChaptersByBook[book.id] ?? []);
     const isLastReadBook = hasReadingHistory && lastRead.bookId === book.id;
@@ -487,9 +501,9 @@ export function HomePage({
         ) : (
           <div className="home-sections-list">
             {loadingDrawerSections ? (
-              <p className="home-muted-note">Loading section headings…</p>
+              <p className="home-muted-note">Loading…</p>
             ) : expandedSections.length === 0 ? (
-              <p className="home-muted-note">No section headings recorded for this book.</p>
+              <p className="home-muted-note">No sections</p>
             ) : (
               expandedSections.map((sec) => (
                 <button
@@ -515,7 +529,6 @@ export function HomePage({
     const visitedCount = archive.visitedChaptersByBook[book.id]?.length ?? 0;
     const isExpanded = expandedBookId === book.id;
     const isLastReadBook = hasReadingHistory && lastRead.bookId === book.id;
-    const progressRatio = book.chapterCount > 0 ? Math.min(1, visitedCount / book.chapterCount) : 0;
 
     return (
       <li key={book.id} className="home-book-item">
@@ -533,13 +546,6 @@ export function HomePage({
                 ? '1 ch.'
                 : `${book.chapterCount}`}
           </span>
-          {progressRatio > 0 && (
-            <span
-              className="home-book-btn__progress"
-              aria-hidden="true"
-              style={{ width: `${Math.round(progressRatio * 100)}%` }}
-            />
-          )}
         </button>
       </li>
     );
@@ -554,7 +560,7 @@ export function HomePage({
             <span className="home-brand__monogram" aria-hidden="true">
               B
             </span>
-            <span className="home-brand__label">Berean Standard Bible</span>
+            <span className="home-brand__label">The Holy Bible</span>
           </div>
 
           <nav className="home-topbar__nav" aria-label="Utility">
@@ -607,18 +613,14 @@ export function HomePage({
 
         {/* Frontispiece Hero & Unified Jump / Search */}
         <section className="home-hero" aria-labelledby="home-heading">
-          <p className="home-hero__eyebrow">The Holy Bible · Berean Standard Translation</p>
           <h1 id="home-heading" className="home-hero__title" tabIndex={-1}>
-            Berean Standard Bible
+            THE HOLY BIBLE
           </h1>
           <div className="book-masthead__rule home-hero__rule" aria-hidden="true">
             <span className="book-masthead__line" />
             <span className="book-masthead__star">✦</span>
             <span className="book-masthead__line" />
           </div>
-          <p className="home-hero__subtitle">
-            An unhurried, offline-ready study edition of the public domain Berean Standard Bible.
-          </p>
 
           <form
             className="home-jump-form"
@@ -635,7 +637,7 @@ export function HomePage({
                 id={jumpInputId}
                 type="search"
                 className="editorial-input home-jump-form__input"
-                placeholder="Reference (e.g. John 3:16, Ps 23) or search…"
+                placeholder="Reference or search…"
                 value={jumpQuery}
                 onChange={(e) => setJumpQuery(e.target.value)}
                 autoComplete="off"
@@ -754,22 +756,30 @@ export function HomePage({
               {recentChapters.length > 0 ? (
                 <>
                   <h3 className="home-sublabel">Recently Read</h3>
-                  <ul className="home-quick-links" role="list">
-                    {recentChapters.map((item) => (
-                      <li key={`${item.bookId}:${item.chapterNumber}`}>
-                        <button
-                          type="button"
-                          className="home-quick-link"
-                          onClick={() =>
-                            onOpenPassage(item.bookId, item.chapterNumber, item.verseNumber)
-                          }
-                        >
-                          <span className="home-quick-link__ref">
-                            {item.bookName} {item.chapterNumber}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
+                  <ul className="home-quick-links home-quick-links--recent" role="list">
+                    {recentChapters.map((item) => {
+                      const snippetKey = `${item.bookId}:${item.chapterNumber}:${item.verseNumber}`;
+                      const snippet = recentSnippets[snippetKey];
+                      return (
+                        <li key={`${item.bookId}:${item.chapterNumber}`}>
+                          <button
+                            type="button"
+                            className="home-quick-link home-quick-link--recent"
+                            onClick={() =>
+                              onOpenPassage(item.bookId, item.chapterNumber, item.verseNumber)
+                            }
+                          >
+                            <span className="home-quick-link__ref">
+                              {item.bookName} {item.chapterNumber}
+                              {item.verseNumber > 1 ? `:${item.verseNumber}` : ''}
+                            </span>
+                            {snippet && (
+                              <span className="home-quick-link__snippet">{snippet}</span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </>
               ) : (
@@ -849,33 +859,8 @@ export function HomePage({
           </article>
         </section>
 
-        {/* Reading Progress & Study Ledger */}
+        {/* Study Ledger */}
         <section className="home-ledger" aria-label="Study overview">
-          <div className="home-ledger__progress">
-            <div className="home-ledger__progress-head">
-              <span className="home-sublabel">Reading Progress</span>
-              <span className="home-ledger__progress-val">
-                {totalVisitedChapters.toLocaleString()} / {TOTAL_BIBLE_CHAPTERS.toLocaleString()}{' '}
-                chapters · {booksStartedCount} / 66 books ({progressPct}%)
-              </span>
-            </div>
-            <div
-              className="home-progress-track"
-              role="progressbar"
-              aria-label="Chapters read"
-              aria-valuenow={totalVisitedChapters}
-              aria-valuemin={0}
-              aria-valuemax={TOTAL_BIBLE_CHAPTERS}
-            >
-              <div
-                className="home-progress-track__fill"
-                style={{
-                  width: `${Math.min(100, (totalVisitedChapters / TOTAL_BIBLE_CHAPTERS) * 100)}%`,
-                }}
-              />
-            </div>
-          </div>
-
           <div className="home-ledger__stats">
             {(
               [
@@ -933,14 +918,9 @@ export function HomePage({
         {/* Complete Index of the 66 Books */}
         <section id="books-index" className="home-index" aria-labelledby="books-index-heading">
           <div className="home-index__header">
-            <div>
-              <h2 id="books-index-heading" className="home-index__title">
-                Index of Books
-              </h2>
-              <p className="home-index__meta">
-                66 Books · 1,189 Chapters · Select any book to choose a chapter or section
-              </p>
-            </div>
+            <h2 id="books-index-heading" className="home-index__title">
+              Index of Books
+            </h2>
 
             <div className="home-index__controls">
               <div className="segmented-group" role="group" aria-label="Filter by testament">
@@ -985,7 +965,7 @@ export function HomePage({
           </div>
 
           {loading && books.length === 0 ? (
-            <p className="home-muted-note">Loading Berean Standard Bible index…</p>
+            <p className="home-muted-note">Loading…</p>
           ) : loadError && books.length === 0 ? (
             <div className="home-error-box" role="alert">
               <p>Could not load the Bible index: {loadError}</p>
@@ -1026,7 +1006,6 @@ export function HomePage({
                             <div key={div.genre} className="home-division">
                               <div className="home-division__head">
                                 <span className="home-division__name">{div.genre}</span>
-                                <span className="home-division__sub">{div.subtitle}</span>
                               </div>
                               <ul className="home-book-grid" role="list">
                                 {div.books.map(renderBookCard)}
@@ -1051,43 +1030,9 @@ export function HomePage({
           )}
         </section>
 
-        {/* Dedicated App Install Callout (hidden when running as installed PWA) */}
-        {!pwaInstalled && (
-          <section className="home-install-banner" aria-label="Install app">
-            <div className="home-install-banner__copy">
-              <p className="home-install-banner__title">Add to Your Device as an App</p>
-              <p className="home-install-banner__desc">
-                Install Berean Standard Bible on your home screen or desktop for full-screen,
-                distraction-free reading anytime.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="editorial-btn home-install-banner__btn"
-              aria-disabled={pwaInstalling ? 'true' : undefined}
-              onClick={onInstallApp}
-            >
-              <IconInstallApp size={15} />
-              <span>{pwaInstalling ? 'Installing…' : 'Install App'}</span>
-            </button>
-          </section>
-        )}
-
         {/* Quiet Editorial Colophon */}
         <footer className="home-colophon">
-          <div className="home-colophon__copy">
-            <p className="home-colophon__primary">
-              Berean Standard Bible (BSB) · Public Domain Translation
-            </p>
-            <p className="home-colophon__secondary">
-              Study highlights, margin notes, bookmarks, and reading progress are stored privately
-              on this device and can be exported anytime under Display &amp; Settings.
-            </p>
-          </div>
-          <p className="home-colophon__shortcuts" aria-label="Keyboard shortcuts">
-            <code>/</code> Search · <code>B</code> Books · <code>A</code> Archive · <code>T</code>{' '}
-            Display · <code>H</code> Home
-          </p>
+          <p className="home-colophon__primary">Berean Standard Bible (BSB) · Public Domain</p>
         </footer>
       </div>
     </div>

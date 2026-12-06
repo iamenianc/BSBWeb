@@ -243,6 +243,9 @@
     padding: 5px 6px;
     gap: 5px;
   }
+  .passage-trigger__book {
+    display: none;
+  }
   .top-bar .editorial-btn span {
     display: none;
   }
