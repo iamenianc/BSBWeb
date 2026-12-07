@@ -611,8 +611,13 @@ export function ScrollReader({
       ? 100
       : Math.max(40, Math.min(100, settings.windowWidthPercent ?? 70));
   const pagPadX = Math.round(settings.marginScale * (isPhonePortrait ? 10 : 48));
+  const marginNumeralFloor =
+    settings.chapterNumeralStyle === 'MARGIN'
+      ? Math.round(settings.fontSizeSp * (isPhonePortrait ? 2.15 : 2.4))
+      : 0;
   const scrollPadX = Math.max(
     isPhonePortrait ? 26 : 36,
+    marginNumeralFloor,
     Math.round(settings.marginScale * (isPhonePortrait ? 26 : 48)),
   );
   const padY = Math.round(

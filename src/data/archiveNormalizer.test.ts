@@ -32,7 +32,7 @@ describe('archiveNormalizer', () => {
         },
       },
     });
-    expect(normalized.settings.fontSizeSp).toBe(38);
+    expect(normalized.settings.fontSizeSp).toBe(64);
     expect(normalized.settings.lineHeightMultiplier).toBe(1.15);
     expect(normalized.settings.theme).toBe(DEFAULT_SETTINGS.theme);
     expect(normalized.settings.readingMode).toBe(DEFAULT_SETTINGS.readingMode);

@@ -1,10 +1,12 @@
 ﻿import { useEffect, useId, useState } from 'react';
-import type {
-  ChapterNumeralStyle,
-  CopyFormat,
-  FontCategory,
-  ReaderSettings,
-  ReadingMode,
+import {
+  MAX_FONT_SIZE_SP,
+  MIN_FONT_SIZE_SP,
+  type ChapterNumeralStyle,
+  type CopyFormat,
+  type FontCategory,
+  type ReaderSettings,
+  type ReadingMode,
 } from '../../data/models';
 import {
   DARK_THEMES,
@@ -221,15 +223,18 @@ export function DisplaySettingsDialog({
                 className="editorial-btn editorial-btn--compact stepper-btn"
                 aria-label="Decrease type size"
                 onClick={() =>
-                  onUpdate((s) => ({ ...s, fontSizeSp: Math.max(11, s.fontSizeSp - 1) }))
+                  onUpdate((s) => ({
+                    ...s,
+                    fontSizeSp: Math.max(MIN_FONT_SIZE_SP, s.fontSizeSp - 1),
+                  }))
                 }
               >
                 −
               </button>
               <input
                 type="range"
-                min={11}
-                max={38}
+                min={MIN_FONT_SIZE_SP}
+                max={MAX_FONT_SIZE_SP}
                 step={1}
                 value={settings.fontSizeSp}
                 onChange={(e) => onUpdate((s) => ({ ...s, fontSizeSp: Number(e.target.value) }))}
@@ -239,7 +244,10 @@ export function DisplaySettingsDialog({
                 className="editorial-btn editorial-btn--compact stepper-btn"
                 aria-label="Increase type size"
                 onClick={() =>
-                  onUpdate((s) => ({ ...s, fontSizeSp: Math.min(38, s.fontSizeSp + 1) }))
+                  onUpdate((s) => ({
+                    ...s,
+                    fontSizeSp: Math.min(MAX_FONT_SIZE_SP, s.fontSizeSp + 1),
+                  }))
                 }
               >
                 +

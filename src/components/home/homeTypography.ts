@@ -1,11 +1,11 @@
 import type { CSSProperties } from 'react';
-import { DEFAULT_SETTINGS } from '../../data/models';
+import { DEFAULT_SETTINGS, MAX_FONT_SIZE_SP, MIN_FONT_SIZE_SP } from '../../data/models';
 
 const BASE_FONT_SIZE_SP = DEFAULT_SETTINGS.fontSizeSp; // 19
 const MIN_UI_SCALE = 0.76;
-const MAX_UI_SCALE = 1.6;
+const MAX_UI_SCALE = 1.85;
 const MIN_READING_SCALE = 0.72;
-const MAX_READING_SCALE = 1.85;
+const MAX_READING_SCALE = 2.35;
 const MIN_READING_LINE_HEIGHT = 1.35;
 const MAX_READING_LINE_HEIGHT = 2.0;
 
@@ -24,7 +24,7 @@ export interface HomeTypographyScale {
 }
 
 /**
- * Maps the user's reader type size (11–38 sp, default 19) and line height
+ * Maps the user's reader type size (11–64 sp, default 19) and line height
  * to balanced scale factors for the Home page so both UI chrome/index items
  * and Scripture excerpts respond consistently to typography preferences.
  */
@@ -32,7 +32,9 @@ export function computeHomeTypographyScale(
   fontSizeSp: number,
   lineHeightMultiplier: number,
 ): HomeTypographyScale {
-  const safeSp = Number.isFinite(fontSizeSp) ? clamp(fontSizeSp, 11, 38) : BASE_FONT_SIZE_SP;
+  const safeSp = Number.isFinite(fontSizeSp)
+    ? clamp(fontSizeSp, MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP)
+    : BASE_FONT_SIZE_SP;
   const rawRatio = safeSp / BASE_FONT_SIZE_SP;
 
   const uiDelta = rawRatio - 1;

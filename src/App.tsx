@@ -10,7 +10,12 @@ import {
 } from './components/dialogs';
 import { ReaderTopBar } from './components/reader/ReaderTopBar';
 import { bibleRepo } from './data/bibleRepository';
-import type { ActiveTextSelection, ArchiveTab } from './data/models';
+import {
+  MAX_FONT_SIZE_SP,
+  MIN_FONT_SIZE_SP,
+  type ActiveTextSelection,
+  type ArchiveTab,
+} from './data/models';
 import { useUserArchive } from './data/userStore';
 import { useAppKeyboardShortcuts } from './hooks/useAppKeyboardShortcuts';
 import { useBibleNavigation } from './hooks/useBibleNavigation';
@@ -195,7 +200,7 @@ export function App() {
 
   const handleStepFontSize = useCallback(
     (nextSize: number, _silent = false) => {
-      const clamped = Math.max(11, Math.min(38, Math.round(nextSize)));
+      const clamped = Math.max(MIN_FONT_SIZE_SP, Math.min(MAX_FONT_SIZE_SP, Math.round(nextSize)));
       updateSettings((s) => (s.fontSizeSp === clamped ? s : { ...s, fontSizeSp: clamped }));
     },
     [updateSettings],

@@ -22,21 +22,21 @@ describe('computeHomeTypographyScale', () => {
     expect(scale.readingLineHeight).toBe(1.35);
   });
 
-  it('scales up significantly at large-print and maximum 38 sp type sizes', () => {
+  it('scales up significantly at large-print and maximum 64 sp type sizes', () => {
     const largePrint = computeHomeTypographyScale(24, 1.7);
-    const maxPrint = computeHomeTypographyScale(38, 2.25);
+    const maxPrint = computeHomeTypographyScale(64, 2.25);
 
     expect(largePrint.uiScale).toBeGreaterThan(1.1);
     expect(largePrint.readingScale).toBeGreaterThan(1.2);
 
-    expect(maxPrint.uiScale).toBe(1.6);
-    expect(maxPrint.readingScale).toBe(1.85);
+    expect(maxPrint.uiScale).toBe(1.85);
+    expect(maxPrint.readingScale).toBe(2.35);
     expect(maxPrint.readingLineHeight).toBe(2);
   });
 
-  it('is strictly monotonic across the supported 11..38 sp range', () => {
+  it('is strictly monotonic across the supported 11..64 sp range', () => {
     let prev = computeHomeTypographyScale(11, 1.62);
-    for (let sp = 12; sp <= 38; sp++) {
+    for (let sp = 12; sp <= 64; sp++) {
       const next = computeHomeTypographyScale(sp, 1.62);
       expect(next.uiScale).toBeGreaterThanOrEqual(prev.uiScale);
       expect(next.readingScale).toBeGreaterThanOrEqual(prev.readingScale);

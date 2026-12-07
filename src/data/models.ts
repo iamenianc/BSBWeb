@@ -406,6 +406,9 @@ export interface ActiveTextSelection {
   existingHighlightId?: number;
 }
 
+export const MIN_FONT_SIZE_SP = 11;
+export const MAX_FONT_SIZE_SP = 64;
+
 export const DEFAULT_SETTINGS: ReaderSettings = {
   theme: 'WARM_CREAM',
   followSystemTheme: true,

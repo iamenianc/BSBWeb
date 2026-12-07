@@ -158,14 +158,14 @@
 
 .paginated-flow .scripture-blocks,
 .paginated-turn-snapshot .scripture-blocks {
-  padding-left: 34px;
+  padding-left: max(34px, 2.4em);
   padding-right: 26px;
 }
 
 @media (max-width: 680px) {
   .paginated-flow .scripture-blocks,
   .paginated-turn-snapshot .scripture-blocks {
-    padding-left: 24px;
+    padding-left: max(24px, 2.15em);
     padding-right: 22px;
   }
 }
@@ -539,13 +539,13 @@
 
 .chapter-numeral--margin {
   position: absolute;
-  left: -34px;
-  top: 0.05em;
-  width: 26px;
+  right: calc(100% + 0.36em);
+  top: -0.04em;
   text-align: right;
-  font-size: clamp(14px, 0.96em, 20px);
+  font-size: 1.45em;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1;
+  font-variant-numeric: lining-nums;
   white-space: nowrap;
   color: var(--bsb-accent);
   user-select: none;
@@ -553,9 +553,8 @@
 
 @media (max-width: 680px) {
   .chapter-numeral--margin {
-    left: -24px;
-    width: 20px;
-    font-size: clamp(12px, 0.84em, 17px);
+    right: calc(100% + 0.3em);
+    font-size: 1.3em;
   }
 }
 

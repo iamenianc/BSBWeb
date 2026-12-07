@@ -5,6 +5,8 @@ import {
   type CopyFormat,
   DEFAULT_ARCHIVE,
   DEFAULT_SETTINGS,
+  MAX_FONT_SIZE_SP,
+  MIN_FONT_SIZE_SP,
   type FontChoice,
   type HighlightColorKey,
   type HighlightItem,
@@ -294,7 +296,12 @@ export function normalizeArchive(raw: unknown): WebUserArchive {
         DEFAULT_SETTINGS.preferredDarkTheme,
       ),
       fontChoice: pickEnum(rawSettings.fontChoice, VALID_FONTS, DEFAULT_SETTINGS.fontChoice),
-      fontSizeSp: clampNumber(rawSettings.fontSizeSp, 11, 38, DEFAULT_SETTINGS.fontSizeSp),
+      fontSizeSp: clampNumber(
+        rawSettings.fontSizeSp,
+        MIN_FONT_SIZE_SP,
+        MAX_FONT_SIZE_SP,
+        DEFAULT_SETTINGS.fontSizeSp,
+      ),
       lineHeightMultiplier: clampNumber(
         rawSettings.lineHeightMultiplier,
         1.15,
