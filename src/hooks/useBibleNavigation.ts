@@ -153,7 +153,7 @@ export function useBibleNavigation({
         setActiveView('READER');
       } catch (err) {
         if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : 'Unable to load Berean Standard Bible.');
+          setLoadError(err instanceof Error ? err.message : "Unable to load Student's Bible.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -167,7 +167,7 @@ export function useBibleNavigation({
   // Sync document title & URL hash
   useEffect(() => {
     if (activeView === 'HOME') {
-      document.title = 'Berean Standard Bible — BSB';
+      document.title = "Student's Bible — BSB";
       return;
     }
     if (!bookContent) return;

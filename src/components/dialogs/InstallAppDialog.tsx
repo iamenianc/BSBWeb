@@ -16,7 +16,7 @@ export function InstallAppDialog({ open, platformHint, onClose }: InstallAppDial
             BSB
           </span>
           <div>
-            <p className="install-guide__title">Berean Standard Bible</p>
+            <p className="install-guide__title">Student’s Bible</p>
             <p className="install-guide__desc">
               Launch full-screen from your home screen or desktop without browser bars, keeping
               your highlights, notes, and reading place on this device.
@@ -51,7 +51,7 @@ export function InstallAppDialog({ open, platformHint, onClose }: InstallAppDial
                 Choose <strong>Add to Dock…</strong>
               </li>
               <li>
-                Click <strong>Add</strong> to keep <strong>Berean Standard Bible</strong> in your
+                Click <strong>Add</strong> to keep <strong>Student’s Bible</strong> in your
                 Dock as a standalone app.
               </li>
             </ol>

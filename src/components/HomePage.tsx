@@ -134,7 +134,7 @@ export function HomePage({
         <header className="home-topbar">
           <div className="home-brand">
             <h1 id="home-heading" className="home-brand__label" tabIndex={-1}>
-              The Holy Bible
+              Student’s Bible
             </h1>
           </div>
 
@@ -177,7 +177,7 @@ export function HomePage({
                 className="editorial-btn editorial-btn--compact home-install-btn"
                 aria-disabled={pwaInstalling ? 'true' : undefined}
                 onClick={onInstallApp}
-                title="Add Berean Standard Bible to your device as an app"
+                title="Add Student's Bible to your device as an app"
               >
                 <IconInstallApp size={14} />
                 <span>{pwaInstalling ? 'Installing…' : 'Install App'}</span>
@@ -247,10 +247,25 @@ export function HomePage({
         {/* Quiet Editorial Colophon */}
         <footer className="home-colophon">
           <div className="home-colophon__copy">
-            <p className="home-colophon__primary">Berean Standard Bible (BSB) · Public Domain</p>
+            <p className="home-colophon__primary">
+              Student’s Bible · Berean Standard Bible (BSB) · Public Domain
+            </p>
+            <p className="home-colophon__secondary">
+              We called this application the Student’s Bible because a disciple (<em>mathētēs</em>)
+              is a lifelong student of Scripture—inspired by the Bereans in Acts 17 who were careful
+              students of the Scriptures. It is made to be free, ad-free, offline-first, and
+              distraction-free for anyone studying the text.
+            </p>
             <p className="home-colophon__secondary">
               AI was used to assist in the development of this app and in generating the
               cross-reference summaries.
+            </p>
+            <p className="home-colophon__secondary">
+              Any feedback or suggestions can be sent to{' '}
+              <a className="home-colophon__link" href="mailto:info@studentsbible.com">
+                info@studentsbible.com
+              </a>
+              .
             </p>
           </div>
         </footer>

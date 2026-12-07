@@ -122,7 +122,7 @@ export function App() {
     if (pwaInstall.installing) return;
     void pwaInstall.promptInstall().then((outcome) => {
       if (outcome === 'installed') {
-        setToast('Berean Standard Bible added to your device');
+        setToast("Student's Bible added to your device");
       } else if (outcome === 'dismissed') {
         setToast('App installation canceled');
       } else {
@@ -385,13 +385,13 @@ export function App() {
           />
         ) : (
           <>
-            {nav.loading && <div className="loading-banner">Opening Berean Standard Bible…</div>}
+            {nav.loading && <div className="loading-banner">Opening Student’s Bible…</div>}
 
             {!nav.loading && nav.loadError && !nav.bookContent && (
               <div className="loading-banner" role="alert">
                 <div style={{ textAlign: 'center', maxWidth: 420, padding: '0 20px' }}>
                   <p style={{ margin: '0 0 12px', textTransform: 'none', letterSpacing: '0.02em' }}>
-                    Could not open Berean Standard Bible.
+                    Could not open Student’s Bible.
                   </p>
                   <p
                     style={{
@@ -549,11 +549,11 @@ export function App() {
         settings={settings}
         onUpdate={updateSettings}
         onExportJson={() => {
-          downloadTextFile('bsbapp-archive.json', exportJson(), 'application/json');
+          downloadTextFile('students-bible-archive.json', exportJson(), 'application/json');
           setToast('Exported JSON study archive');
         }}
         onExportMarkdown={() => {
-          downloadTextFile('bsbapp-notes.md', exportMarkdown(), 'text/markdown');
+          downloadTextFile('students-bible-notes.md', exportMarkdown(), 'text/markdown');
           setToast('Exported Markdown study archive');
         }}
         onImportJson={(raw) => {

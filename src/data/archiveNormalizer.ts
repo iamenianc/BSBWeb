@@ -395,7 +395,7 @@ export function isLikelyArchivePayload(raw: unknown): boolean {
 }
 
 export function formatArchiveAsMarkdown(archive: WebUserArchive): string {
-  const lines: string[] = ['# BSBApp Study Archive', ''];
+  const lines: string[] = ["# Student's Bible Study Archive", ''];
   if (archive.notes.length > 0) {
     lines.push('## Margin Notes');
     for (const n of archive.notes) {
