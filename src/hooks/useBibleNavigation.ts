@@ -507,8 +507,37 @@ export function useBibleNavigation({
   const handleNextBook = useCallback(() => stepBook(1, 'start'), [stepBook]);
 
   const handleScrubToPassage = useCallback(
-    (bId: number, ch: number) => navigateTo(bId, ch, undefined, true, 'start'),
-    [navigateTo],
+    (bId: number, ch: number) => {
+      const curBook = bookContentRef.current;
+      const navigatedAway =
+        curBook != null && (curBook.book.id !== bId || currentChapter !== ch);
+      if (navigatedAway) {
+        const originVerse =
+          settings.lastRead.bookId === curBook.book.id &&
+          settings.lastRead.chapterNumber === currentChapter &&
+          settings.lastRead.verseNumber > 1
+            ? settings.lastRead.verseNumber
+            : 1;
+        const label =
+          originVerse > 1
+            ? `${curBook.book.shortName} ${currentChapter}:${originVerse}`
+            : `${curBook.book.shortName} ${currentChapter}`;
+        setXrefReturnOrigin((cur) => {
+          if (cur && cur.bookId === bId && cur.chapterNumber === ch) return null;
+          return (
+            cur ?? {
+              bookId: curBook.book.id,
+              bookShortName: curBook.book.shortName,
+              chapterNumber: currentChapter,
+              verseNumber: originVerse,
+              label,
+            }
+          );
+        });
+      }
+      return navigateTo(bId, ch, undefined, true, 'start', 0, false, navigatedAway);
+    },
+    [currentChapter, navigateTo, settings.lastRead],
   );
 
   const handleJumpTo = useCallback(
