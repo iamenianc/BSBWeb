@@ -31,7 +31,6 @@ export function HomeBooksIndex({
   onOpenPassage,
   onOpenToc,
 }: HomeBooksIndexProps) {
-  const [indexLayout, setIndexLayout] = useState<'DIVISIONS' | 'COMPACT'>('DIVISIONS');
   const [expandedBookId, setExpandedBookId] = useState<number | null>(null);
   const [drawerTab, setDrawerTab] = useState<'CHAPTERS' | 'SECTIONS'>('CHAPTERS');
   const [expandedBookContent, setExpandedBookContent] = useState<BookContent | null>(null);
@@ -246,41 +245,7 @@ export function HomeBooksIndex({
   };
 
   return (
-    <section id="books-index" className="home-index" aria-labelledby="books-index-heading">
-      <div className="home-index__header">
-        <h2 id="books-index-heading" className="home-index__title">
-          Index
-        </h2>
-
-        <div className="home-index__controls">
-          <button
-            type="button"
-            className="editorial-btn editorial-btn--compact"
-            onClick={() => onOpenToc()}
-          >
-            Table of Contents
-          </button>
-
-          <div className="segmented-group" role="group" aria-label="Index arrangement">
-            <button
-              type="button"
-              aria-pressed={indexLayout === 'DIVISIONS'}
-              className={`editorial-btn editorial-btn--compact ${indexLayout === 'DIVISIONS' ? 'is-active' : ''}`}
-              onClick={() => setIndexLayout('DIVISIONS')}
-            >
-              By Division
-            </button>
-            <button
-              type="button"
-              aria-pressed={indexLayout === 'COMPACT'}
-              className={`editorial-btn editorial-btn--compact ${indexLayout === 'COMPACT' ? 'is-active' : ''}`}
-              onClick={() => setIndexLayout('COMPACT')}
-            >
-              Compact
-            </button>
-          </div>
-        </div>
-      </div>
+    <section id="books-index" className="home-index" aria-label="Books Index">
 
       {loading && books.length === 0 ? (
         <p className="home-muted-note">Loading…</p>
@@ -297,50 +262,34 @@ export function HomeBooksIndex({
         </div>
       ) : (
         <div className="home-testaments">
-          {groupedByTestament.map((section) => {
-            const expandedInTestament =
-              expandedBook && section.books.some((b) => b.id === expandedBook.id)
-                ? expandedBook
-                : null;
-
-            return (
-              <div key={section.testament} className="home-testament">
-                <div className="home-testament__head">
-                  <h3 className="home-testament__title">{section.title}</h3>
-                </div>
-
-                {indexLayout === 'DIVISIONS' ? (
-                  <div className="home-divisions">
-                    {section.divisions.map((div) => {
-                      const expandedInDivision =
-                        expandedBook && div.books.some((b) => b.id === expandedBook.id)
-                          ? expandedBook
-                          : null;
-
-                      return (
-                        <div key={div.genre} className="home-division">
-                          <div className="home-division__head">
-                            <span className="home-division__name">{div.genre}</span>
-                          </div>
-                          <ul className="home-book-grid" role="list">
-                            {div.books.map(renderBookCard)}
-                          </ul>
-                          {expandedInDivision && renderChapterDrawer(expandedInDivision)}
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <>
-                    <ul className="home-book-grid home-book-grid--compact" role="list">
-                      {section.books.map(renderBookCard)}
-                    </ul>
-                    {expandedInTestament && renderChapterDrawer(expandedInTestament)}
-                  </>
-                )}
+          {groupedByTestament.map((section) => (
+            <div key={section.testament} className="home-testament">
+              <div className="home-testament__head">
+                <h3 className="home-testament__title">{section.title}</h3>
               </div>
-            );
-          })}
+
+              <div className="home-divisions">
+                {section.divisions.map((div) => {
+                  const expandedInDivision =
+                    expandedBook && div.books.some((b) => b.id === expandedBook.id)
+                      ? expandedBook
+                      : null;
+
+                  return (
+                    <div key={div.genre} className="home-division">
+                      <div className="home-division__head">
+                        <span className="home-division__name">{div.genre}</span>
+                      </div>
+                      <ul className="home-book-grid" role="list">
+                        {div.books.map(renderBookCard)}
+                      </ul>
+                      {expandedInDivision && renderChapterDrawer(expandedInDivision)}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </section>

@@ -118,7 +118,7 @@ export function HomeReadingDesk({
         chapterNumber: item.chapterNumber,
         verseNumber: item.verseNumber,
       });
-      if (list.length >= 7) break;
+      if (list.length >= 12) break;
     }
     return list;
   }, [archive.history, hasReadingHistory, lastRead.bookId, lastRead.chapterNumber]);

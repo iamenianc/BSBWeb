@@ -61,6 +61,7 @@ export function App() {
   const settings = archive.settings;
   const stageRef = useRef<ThreeStageHandle | null>(null);
   const readerNavRef = useRef<ReaderNavHandle | null>(null);
+  const homeSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   // System dark mode tracking (with change listener per Modern Web Guidance)
   const [systemDark, setSystemDark] = useState<boolean>(() =>
@@ -79,7 +80,7 @@ export function App() {
       : settings.preferredLightTheme
     : settings.theme;
   const palette = PALETTES[effectiveTheme] ?? PALETTES.WARM_CREAM;
-  const font = FONTS[settings.fontChoice] ?? FONTS.LITERATA;
+  const font = FONTS[settings.fontChoice] ?? FONTS.GEOMETRIC_SANS;
 
   useEffect(() => {
     applyPaletteToDocument(palette, font);
@@ -248,14 +249,22 @@ export function App() {
     setArchiveOpen(false);
     setSettingsOpen(false);
     setInstallGuideOpen(false);
+    if (nav.activeView === 'HOME') {
+      homeSearchInputRef.current?.focus();
+      return;
+    }
     setSearchInitialQuery(undefined);
     setSearchOpen(true);
-  }, []);
+  }, [nav.activeView]);
 
   const handleOpenSearchFromKey = useCallback(() => {
+    if (nav.activeView === 'HOME') {
+      homeSearchInputRef.current?.focus();
+      return;
+    }
     setSearchInitialQuery(undefined);
     setSearchOpen(true);
-  }, []);
+  }, [nav.activeView]);
 
   const handleOpenBooks = useCallback(() => {
     setPickerInitialBookId(null);
@@ -297,17 +306,6 @@ export function App() {
   const handlePageTurnAnimation = useCallback(
     (dir: 1 | -1) => stageRef.current?.triggerPageSweep(dir),
     [],
-  );
-
-  const handleOpenSearchFromHome = useCallback(
-    (initialQuery?: string) => {
-      if (initialQuery && settings.searchScope === 'CURRENT_BOOK') {
-        updateSettings((s) => ({ ...s, searchScope: 'ALL' }));
-      }
-      setSearchInitialQuery(initialQuery);
-      setSearchOpen(true);
-    },
-    [settings.searchScope, updateSettings],
   );
 
   const handleOpenArchiveFromHome = useCallback(
@@ -373,12 +371,17 @@ export function App() {
             loadError={nav.loadError}
             pwaInstalled={pwaInstall.isInstalled}
             pwaInstalling={pwaInstall.installing}
+            searchInputRef={homeSearchInputRef}
             onInstallApp={handleInstallApp}
             onRetryLoad={nav.retryStartup}
             onResumeReading={nav.handleResumeReading}
             onOpenPassage={(bId, ch, v) => void nav.navigateTo(bId, ch, v, true, 'start', 0, true)}
             onOpenToc={(bId) => void nav.handleOpenToc(bId)}
-            onOpenSearch={handleOpenSearchFromHome}
+            onChangeSearchScope={(scope) => updateSettings((s) => ({ ...s, searchScope: scope }))}
+            onOpenBookDetails={(bId) => {
+              setPickerInitialBookId(bId);
+              setPickerOpen(true);
+            }}
             onOpenArchive={handleOpenArchiveFromHome}
             onOpenSettings={() => setSettingsOpen(true)}
             onCopyQuote={handleCopyQuote}

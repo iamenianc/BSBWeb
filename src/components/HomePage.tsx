@@ -1,16 +1,17 @@
-import { useMemo } from 'react';
+import { useMemo, type RefObject } from 'react';
 import type {
   ArchiveTab,
   BookEntity,
   ReaderSettings,
+  SearchScopeFilter,
   WebUserArchive,
 } from '../data/models';
 import {
   IconArchive,
   IconInstallApp,
-  IconSearch,
   IconType,
 } from './Icons';
+import { ScriptureSearchPanel } from './ScriptureSearchPanel';
 import { HomeBooksIndex } from './home/HomeBooksIndex';
 import { HomeReadingDesk } from './home/HomeReadingDesk';
 import { buildHomeTypographyStyle } from './home/homeTypography';
@@ -23,12 +24,14 @@ interface HomePageProps {
   loadError: string | null;
   pwaInstalled: boolean;
   pwaInstalling: boolean;
+  searchInputRef?: RefObject<HTMLInputElement | null>;
   onInstallApp: () => void;
   onRetryLoad: () => void;
   onResumeReading: () => void;
   onOpenPassage: (bookId: number, chapter: number, verse?: number) => void;
   onOpenToc: (bookId?: number) => void;
-  onOpenSearch: (initialQuery?: string) => void;
+  onChangeSearchScope: (scope: SearchScopeFilter) => void;
+  onOpenBookDetails: (bookId: number) => void;
   onOpenArchive: (tab?: ArchiveTab) => void;
   onOpenSettings: () => void;
   onCopyQuote: (text: string, label: string) => void;
@@ -42,12 +45,14 @@ export function HomePage({
   loadError,
   pwaInstalled,
   pwaInstalling,
+  searchInputRef,
   onInstallApp,
   onRetryLoad,
   onResumeReading,
   onOpenPassage,
   onOpenToc,
-  onOpenSearch,
+  onChangeSearchScope,
+  onOpenBookDetails,
   onOpenArchive,
   onOpenSettings,
   onCopyQuote,
@@ -136,6 +141,7 @@ export function HomePage({
             <h1 id="home-heading" className="home-brand__label" tabIndex={-1}>
               The Student’s Bible Web App
             </h1>
+            <p className="home-brand__tagline">For serious students of the scriptures</p>
           </div>
 
           <nav className="home-topbar__nav" aria-label="Utility">
@@ -179,18 +185,17 @@ export function HomePage({
 
         {/* Dedicated Scripture Search Band */}
         <search className="home-search-band" aria-label="Search Scripture">
-          <button
-            type="button"
-            className="editorial-btn home-search-band__btn"
-            onClick={() => onOpenSearch()}
-            title="Search Scripture (/ or Ctrl+K)"
-          >
-            <IconSearch size={16} />
-            <span className="home-search-band__placeholder">Search Scripture…</span>
-            <kbd className="home-search-band__kbd" aria-hidden="true">
-              /
-            </kbd>
-          </button>
+          <ScriptureSearchPanel
+            active
+            variant="inline"
+            inputRef={searchInputRef}
+            currentBookId={lastRead.bookId ?? 1}
+            currentBookShortName={lastRead.bookName ?? 'Book'}
+            scope={settings.searchScope === 'CURRENT_BOOK' ? 'ALL' : settings.searchScope}
+            onChangeScope={onChangeSearchScope}
+            onOpenResult={(bookId, chapter, verse) => onOpenPassage(bookId, chapter, verse)}
+            onOpenBookDetails={onOpenBookDetails}
+          />
         </search>
 
         {/* Editorial Reading Desk */}

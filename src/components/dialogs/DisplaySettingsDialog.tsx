@@ -60,7 +60,7 @@ export function DisplaySettingsDialog({
     }
   }, [open]);
 
-  const activeFont = FONTS[settings.fontChoice] ?? FONTS.SOURCE_SERIF_4;
+  const activeFont = FONTS[settings.fontChoice] ?? FONTS.GEOMETRIC_SANS;
   const activeCategory = activeFont.category;
   const expandedFonts =
     expandedFontCategory === 'SERIF'

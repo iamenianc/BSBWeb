@@ -414,7 +414,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   followSystemTheme: false,
   preferredLightTheme: 'WARM_CREAM',
   preferredDarkTheme: 'DARK_BLUE',
-  fontChoice: 'SOURCE_SERIF_4',
+  fontChoice: 'GEOMETRIC_SANS',
   fontSizeSp: 19,
   lineHeightMultiplier: 1.62,
   marginScale: 0.25,
