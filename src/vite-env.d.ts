@@ -6,6 +6,7 @@ declare global {
 }
 
 declare module 'react' {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface DialogHTMLAttributes<T> {
     closedby?: 'none' | 'closerequest' | 'any';
   }

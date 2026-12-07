@@ -64,7 +64,7 @@ export const BibleFrontMatterToc = memo(function BibleFrontMatterToc({
                       onNavigate(book.id, ch.c, 1);
                     }}
                   >
-                    {book.id === 19 ? `Psalm ${ch.c}` : `Chapter ${ch.c}`}
+                    {book.id === 19 ? `Psalm ${ch.c}` : `${book.name} ${ch.c}`}
                   </button>
                 </div>
 

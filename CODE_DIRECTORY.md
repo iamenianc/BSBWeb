@@ -44,6 +44,7 @@
 | `reader/useScrollModeReader.ts` | Continuous scroll positioning, target-verse convergence, reflow/prepend anchor preservation, and wheel deceleration. |
 | `reader/useReaderOverlays.ts` | Floating overlay state (`versePeek`, `referenceSheet`, `sectionSummaries`, `activeSectionSummary`), omitted-verse notice handling, and outside-click/Escape dismissal. |
 | `reader/usePressAndHoldVerse.ts` | Press-and-hold whole-verse selection and trailing click/contextmenu absorption. |
+| `reader/useChapterScrubber.ts` | Scrubber scope (`ALL`/`OT`/`NT`/`BOOK`), 1,189-chapter list, and active index tracking. |
 | `reader/readerApparatus.ts` | Per-book gutter/end-note apparatus precomputation, book title header resolution, and chapter-indexed archive lookup maps. |
 | `reader/segmentTap.ts` | Caret-accurate DOM hit-testing (`resolveSegmentTap`) mapping click/touch coordinates to a verse word index. |
 | `reader/blockRuns.tsx` | Per-character style mask and styled `<span>` run renderer (`renderScriptureBlockContent`) for inline USFM spans, highlights, and selections. |
@@ -67,7 +68,9 @@
 | `src/hooks/useBibleNavigation.ts` | Home/Reader view routing, URL hash sync (`#BOOK/CH/V`), jump history, multi-book prefetching, chapter/book stepping, TOC jump, and cross-reference return/arrival state. |
 | `src/hooks/useReaderAnnotations.ts` | Word/verse selection, highlight upsert/remove, margin-note save, bookmark toggle, and formatted copy actions. |
 | `src/hooks/useAppKeyboardShortcuts.ts` | Global desktop keyboard shortcuts (`Ctrl+K`, `/`, `B`/`G`, `T`, `A`, `H`, `M`, `[`/`]`, `+`/`-`/`0`, page turns, `Esc`) with input/dialog guards. |
-| `src/data/bibleRepository.ts` | Cached loader for static Bible assets (`books.json`, `books/{1..66}.json`), cross-ref previews, book alias matching, reference parsing, and Web Worker search bridge (with main-thread fallback). |
+| `src/data/bibleRepository.ts` | Cached loader for static Bible assets (`books.json`, `books/{1..66}.json`), cross-ref previews, and Web Worker search bridge (with main-thread fallback). |
+| `src/data/referenceParser.ts` | Pure book alias matching (`matchBooks`), natural reference parsing (`parseReferenceWithBooks`), punctuation normalization, and search term extraction. |
+| `src/data/bookContentBuilder.ts` | Pure `BookBundle` → `BookContent` indexer (chapter/verse maps, cumulative poetic word offsets, quote extraction). |
 | `src/data/homePassages.ts` | Curated daily passage rotation, quick-start passages, and Protestant canon literary division order for `HomePage`. |
 | `src/data/wordAnchor.ts` | Word tokenization (`tokenizeWords`), quote extraction (`buildWordAnchor`), and multi-segment character-range resolution. |
 | `src/workers/searchWorker.ts` | Module Web Worker that fetches/parses `search_verses.tsv` off the main thread and scores matches by phrase, word-boundary, term-order, and brevity relevance. |

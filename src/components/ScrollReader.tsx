@@ -22,7 +22,8 @@ import { useViewportFlags } from '../utils/viewport';
 import { type BookApparatus, ChapterSection } from './ChapterBlocks';
 import { IconChevronLeft, IconChevronRight } from './Icons';
 import { BibleFrontMatterToc } from './reader/BibleFrontMatterToc';
-import { ReaderBottomDock, type ScrubberScope } from './reader/ReaderBottomDock';
+import { ReaderBottomDock } from './reader/ReaderBottomDock';
+import { useChapterScrubber } from './reader/useChapterScrubber';
 import { ReferenceSheet } from './reader/ReferenceSheet';
 import { SectionSummaryBar } from './reader/SectionSummaryBar';
 import { SelectionToolbar } from './reader/SelectionToolbar';
@@ -191,10 +192,6 @@ export function ScrollReader({
   const [collapsedNotes, setCollapsedNotes] = useState<Set<string>>(() => new Set());
   const [bibleToc, setBibleToc] = useState<BibleTocPayload | null>(null);
   const [highlightStyle, setHighlightStyle] = useState<HighlightStyleKey>(settings.lastHighlightStyle);
-
-  // Scrubber state
-  const [scrubberScope, setScrubberScope] = useState<ScrubberScope>('ALL');
-  const [scrubChapterIndex, setScrubChapterIndex] = useState<number | null>(null);
 
   const {
     sheetRef,
@@ -517,42 +514,15 @@ export function ScrollReader({
     );
   };
 
-  // Integrated 1,189-chapter Scrubber list
-  const scrubberChapters = useMemo(() => {
-    const list: Array<{ bookId: number; bookName: string; shortName: string; chapter: number }> = [];
-    const targetBooks =
-      scrubberScope === 'BOOK'
-        ? books.filter((b) => b.id === bookContent.book.id)
-        : scrubberScope === 'OT'
-          ? books.filter((b) => b.testament === 'OT')
-          : scrubberScope === 'NT'
-            ? books.filter((b) => b.testament === 'NT')
-            : books;
-    for (const b of targetBooks) {
-      for (let c = 1; c <= b.chapterCount; c++) {
-        list.push({ bookId: b.id, bookName: b.name, shortName: b.shortName, chapter: c });
-      }
-    }
-    return list;
-  }, [books, scrubberScope, bookContent.book.id]);
-
-  const activeScrubCh = isPaginated ? pagActiveChapter : chapterNumber;
-  const currentScrubberIdx = useMemo(() => {
-    const found = scrubberChapters.findIndex(
-      (item) => item.bookId === bookContent.book.id && item.chapter === activeScrubCh,
-    );
-    return found >= 0 ? found : 0;
-  }, [scrubberChapters, bookContent.book.id, activeScrubCh]);
-
-  const displayedScrubIdx = scrubChapterIndex ?? currentScrubberIdx;
-  const displayedScrubTarget = scrubberChapters[displayedScrubIdx] ?? scrubberChapters[0];
-
-  const cycleScrubberScope = () => {
-    setScrubberScope((s) =>
-      s === 'ALL' ? 'OT' : s === 'OT' ? 'NT' : s === 'NT' ? 'BOOK' : 'ALL',
-    );
-    setScrubChapterIndex(null);
-  };
+  const {
+    scrubberScope,
+    scrubChapterIndex,
+    setScrubChapterIndex,
+    scrubberChapters,
+    displayedScrubIdx,
+    displayedScrubTarget,
+    cycleScrubberScope,
+  } = useChapterScrubber(books, bookContent.book.id, isPaginated ? pagActiveChapter : chapterNumber);
 
   const handleWorkspaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (performance.now() - lastGestureAtRef.current < 350) return;
