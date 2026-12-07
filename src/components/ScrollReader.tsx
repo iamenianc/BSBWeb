@@ -207,8 +207,10 @@ export function ScrollReader({
     isTwoCol,
     pagVerseSpan,
     pagActiveChapter,
+    pagTocLocation,
     goNextPage,
     goPrevPage,
+    jumpToTocChapter: jumpPaginatedTocChapter,
   } = usePaginatedReader({
     isPaginated,
     bookId: bookContent.book.id,
@@ -241,7 +243,14 @@ export function ScrollReader({
     onStepFontSize,
   });
 
-  const { scrollerRef, scrollColRef, scrollVerseSpan, handleScroll } = useScrollModeReader({
+  const {
+    scrollerRef,
+    scrollColRef,
+    scrollVerseSpan,
+    scrollTocLocation,
+    handleScroll,
+    jumpToTocChapter: jumpScrollTocChapter,
+  } = useScrollModeReader({
     isPaginated,
     bookContent,
     effectiveLoadedBooks,
@@ -514,6 +523,8 @@ export function ScrollReader({
     );
   };
 
+  const activeTocLocation = isPaginated ? pagTocLocation : scrollTocLocation;
+
   const {
     scrubberScope,
     scrubChapterIndex,
@@ -522,7 +533,12 @@ export function ScrollReader({
     displayedScrubIdx,
     displayedScrubTarget,
     cycleScrubberScope,
-  } = useChapterScrubber(books, bookContent.book.id, isPaginated ? pagActiveChapter : chapterNumber);
+  } = useChapterScrubber(
+    books,
+    bookContent.book.id,
+    isPaginated ? pagActiveChapter : chapterNumber,
+    activeTocLocation,
+  );
 
   const handleWorkspaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (performance.now() - lastGestureAtRef.current < 350) return;
@@ -766,7 +782,13 @@ export function ScrollReader({
         displayedScrubTarget={displayedScrubTarget}
         onCycleScrubberScope={cycleScrubberScope}
         onChangeScrubIndex={setScrubChapterIndex}
-        onScrubToPassage={onScrubToPassage}
+        onScrubToPassage={
+          activeTocLocation
+            ? isPaginated
+              ? jumpPaginatedTocChapter
+              : jumpScrollTocChapter
+            : onScrubToPassage
+        }
       />
 
       {/* Section Summary Card on Editorial Heading Click */}

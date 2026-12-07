@@ -273,13 +273,18 @@ export type ReadingTheme =
   | 'HIGH_CONTRAST_LIGHT'
   | 'HIGH_CONTRAST_DARK';
 
+export type FontCategory = 'SERIF' | 'SANS';
+
 export type FontChoice =
   | 'LITERATA'
   | 'EB_GARAMOND'
   | 'SOURCE_SERIF_4'
   | 'SPECTRAL'
   | 'ALEGREYA'
-  | 'ATKINSON_HYPERLEGIBLE';
+  | 'ATKINSON_HYPERLEGIBLE'
+  | 'SYSTEM_SANS'
+  | 'HUMANIST_SANS'
+  | 'GEOMETRIC_SANS';
 
 export type ReadingMode = 'PAGINATED' | 'SCROLL';
 export type CanonOrder = 'PROTESTANT';

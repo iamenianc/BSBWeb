@@ -13,6 +13,7 @@ import {
 } from './Icons';
 import { HomeBooksIndex } from './home/HomeBooksIndex';
 import { HomeReadingDesk } from './home/HomeReadingDesk';
+import { buildHomeTypographyStyle } from './home/homeTypography';
 
 interface HomePageProps {
   books: BookEntity[];
@@ -121,15 +122,17 @@ export function HomePage({
     return marks.slice(0, 3);
   }, [archive.bookmarks, archive.highlights, archive.notes]);
 
+  const homeTypographyStyle = useMemo(
+    () => buildHomeTypographyStyle(settings.fontSizeSp, settings.lineHeightMultiplier),
+    [settings.fontSizeSp, settings.lineHeightMultiplier],
+  );
+
   return (
-    <div className="home-page">
+    <div className="home-page" style={homeTypographyStyle}>
       <div className="home-sheet">
         {/* Top Utility Masthead */}
         <header className="home-topbar">
           <div className="home-brand">
-            <span className="home-brand__monogram" aria-hidden="true">
-              B
-            </span>
             <h1 id="home-heading" className="home-brand__label" tabIndex={-1}>
               The Holy Bible
             </h1>

@@ -1,4 +1,4 @@
-import type { FontChoice, HighlightColorKey, ReadingTheme } from '../data/models';
+import type { FontCategory, FontChoice, HighlightColorKey, ReadingTheme } from '../data/models';
 
 export interface HighlightPigment {
   key: HighlightColorKey;
@@ -262,6 +262,7 @@ export const THEME_LIST: BsbPalette[] = Object.values(PALETTES);
 
 export interface FontMeta {
   choice: FontChoice;
+  category: FontCategory;
   label: string;
   shortLabel: string;
   subtitle: string;
@@ -271,6 +272,7 @@ export interface FontMeta {
 export const FONTS: Record<FontChoice, FontMeta> = {
   LITERATA: {
     choice: 'LITERATA',
+    category: 'SERIF',
     label: 'Literata',
     shortLabel: 'Literata',
     subtitle: 'Book serif with optical sizing',
@@ -278,6 +280,7 @@ export const FONTS: Record<FontChoice, FontMeta> = {
   },
   EB_GARAMOND: {
     choice: 'EB_GARAMOND',
+    category: 'SERIF',
     label: 'EB Garamond',
     shortLabel: 'Garamond',
     subtitle: 'Classical Renaissance serif',
@@ -285,6 +288,7 @@ export const FONTS: Record<FontChoice, FontMeta> = {
   },
   SOURCE_SERIF_4: {
     choice: 'SOURCE_SERIF_4',
+    category: 'SERIF',
     label: 'Source Serif 4',
     shortLabel: 'Source Serif',
     subtitle: 'Transitional serif with optical sizing',
@@ -292,6 +296,7 @@ export const FONTS: Record<FontChoice, FontMeta> = {
   },
   SPECTRAL: {
     choice: 'SPECTRAL',
+    category: 'SERIF',
     label: 'Spectral',
     shortLabel: 'Spectral',
     subtitle: 'Refined French editorial serif',
@@ -299,6 +304,7 @@ export const FONTS: Record<FontChoice, FontMeta> = {
   },
   ALEGREYA: {
     choice: 'ALEGREYA',
+    category: 'SERIF',
     label: 'Alegreya',
     shortLabel: 'Alegreya',
     subtitle: 'Calligraphic literary serif',
@@ -306,14 +312,41 @@ export const FONTS: Record<FontChoice, FontMeta> = {
   },
   ATKINSON_HYPERLEGIBLE: {
     choice: 'ATKINSON_HYPERLEGIBLE',
+    category: 'SANS',
     label: 'Atkinson Hyperlegible',
     shortLabel: 'Atkinson',
     subtitle: 'High-legibility humanist sans',
     cssFamily: '"BSB Atkinson", system-ui, sans-serif',
   },
+  SYSTEM_SANS: {
+    choice: 'SYSTEM_SANS',
+    category: 'SANS',
+    label: 'System Sans',
+    shortLabel: 'System Sans',
+    subtitle: 'Clean native interface sans',
+    cssFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  },
+  HUMANIST_SANS: {
+    choice: 'HUMANIST_SANS',
+    category: 'SANS',
+    label: 'Humanist Sans',
+    shortLabel: 'Humanist',
+    subtitle: 'Warm humanist sans-serif',
+    cssFamily: '"Gill Sans", Optima, Candara, "Segoe UI", sans-serif',
+  },
+  GEOMETRIC_SANS: {
+    choice: 'GEOMETRIC_SANS',
+    category: 'SANS',
+    label: 'Geometric Sans',
+    shortLabel: 'Geometric',
+    subtitle: 'Crisp geometric sans-serif',
+    cssFamily: '"Avenir Next", Avenir, "Century Gothic", "Trebuchet MS", sans-serif',
+  },
 };
 
 export const FONT_LIST: FontMeta[] = Object.values(FONTS);
+export const SERIF_FONTS: FontMeta[] = FONT_LIST.filter((f) => f.category === 'SERIF');
+export const SANS_FONTS: FontMeta[] = FONT_LIST.filter((f) => f.category === 'SANS');
 
 export function applyPaletteToDocument(palette: BsbPalette, font: FontMeta): void {
   const root = document.documentElement;

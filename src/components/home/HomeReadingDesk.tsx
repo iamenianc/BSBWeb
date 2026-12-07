@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { bibleRepo } from '../../data/bibleRepository';
 import {
   DAILY_PASSAGES,
-  QUICK_START_PASSAGES,
   getDayOfYearIndex,
 } from '../../data/homePassages';
 import type { ReaderSettings, WebUserArchive } from '../../data/models';
@@ -213,9 +212,6 @@ export function HomeReadingDesk({
           <span className="home-panel__eyebrow">
             {hasReadingHistory ? 'Continue Reading' : 'Begin Reading'}
           </span>
-          <span className="home-panel__tag">
-            {settings.readingMode === 'PAGINATED' ? 'Paginated' : 'Scroll'}
-          </span>
         </div>
 
         <h2 className="home-panel__heading">
@@ -251,54 +247,34 @@ export function HomeReadingDesk({
           </a>
         </div>
 
-        <div className="home-panel__footer-list">
-          {recentChapters.length > 0 ? (
-            <>
-              <h3 className="home-sublabel">Recently Read</h3>
-              <ul className="home-quick-links home-quick-links--recent" role="list">
-                {recentChapters.map((item) => {
-                  const snippetKey = `${item.bookId}:${item.chapterNumber}:${item.verseNumber}`;
-                  const snippet = recentSnippets[snippetKey];
-                  return (
-                    <li key={`${item.bookId}:${item.chapterNumber}`}>
-                      <button
-                        type="button"
-                        className="home-quick-link home-quick-link--recent"
-                        onClick={() =>
-                          onOpenPassage(item.bookId, item.chapterNumber, item.verseNumber)
-                        }
-                      >
-                        <span className="home-quick-link__ref">
-                          {item.bookName} {item.chapterNumber}
-                          {item.verseNumber > 1 ? `:${item.verseNumber}` : ''}
-                        </span>
-                        {snippet && <span className="home-quick-link__snippet">{snippet}</span>}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          ) : (
-            <>
-              <h3 className="home-sublabel">Well-Known Passages</h3>
-              <ul className="home-quick-links" role="list">
-                {QUICK_START_PASSAGES.map((item) => (
-                  <li key={item.label}>
+        {recentChapters.length > 0 && (
+          <div className="home-panel__footer-list">
+            <h3 className="home-sublabel">Recently Read</h3>
+            <ul className="home-quick-links home-quick-links--recent" role="list">
+              {recentChapters.map((item) => {
+                const snippetKey = `${item.bookId}:${item.chapterNumber}:${item.verseNumber}`;
+                const snippet = recentSnippets[snippetKey];
+                return (
+                  <li key={`${item.bookId}:${item.chapterNumber}`}>
                     <button
                       type="button"
-                      className="home-quick-link"
-                      onClick={() => onOpenPassage(item.bookId, item.chapter, item.verse ?? 1)}
+                      className="home-quick-link home-quick-link--recent"
+                      onClick={() =>
+                        onOpenPassage(item.bookId, item.chapterNumber, item.verseNumber)
+                      }
                     >
-                      <span className="home-quick-link__ref">{item.label}</span>
-                      <span className="home-quick-link__sub">{item.subtitle}</span>
+                      <span className="home-quick-link__ref">
+                        {item.bookName} {item.chapterNumber}
+                        {item.verseNumber > 1 ? `:${item.verseNumber}` : ''}
+                      </span>
+                      {snippet && <span className="home-quick-link__snippet">{snippet}</span>}
                     </button>
                   </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </article>
     </section>
   );

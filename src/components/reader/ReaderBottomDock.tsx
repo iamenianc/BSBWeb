@@ -1,4 +1,4 @@
-export type ScrubberScope = 'ALL' | 'OT' | 'NT' | 'BOOK';
+export type ScrubberScope = 'ALL' | 'OT' | 'NT' | 'BOOK' | 'TOC';
 
 export interface ScrubberChapterEntry {
   bookId: number;
@@ -56,21 +56,28 @@ export function ReaderBottomDock({
         <div className="bible-scrubber-bar">
           {scrubChapterIndex != null && displayedScrubTarget && (
             <div className="bible-scrubber-tooltip" role="status">
-              {displayedScrubTarget.bookName} {displayedScrubTarget.chapter}
+              {scrubberScope === 'TOC' && displayedScrubTarget.bookId === 19
+                ? `Psalm ${displayedScrubTarget.chapter}`
+                : `${displayedScrubTarget.bookName} ${displayedScrubTarget.chapter}`}
             </div>
           )}
           <button
             type="button"
-            className="bible-scrubber-scope"
+            className={`bible-scrubber-scope ${scrubberScope === 'TOC' ? 'bible-scrubber-scope--toc' : ''}`}
             onClick={onCycleScrubberScope}
-            title="Cycle scrubber range (All Bible / Old Testament / New Testament / Current Book)"
+            disabled={scrubberScope === 'TOC'}
+            title={
+              scrubberScope === 'TOC'
+                ? 'Table of Contents scrubber'
+                : 'Cycle scrubber range (All Bible / Old Testament / New Testament / Current Book)'
+            }
           >
             {scrubberScope}
           </button>
           <input
             type="range"
             className="bible-scrubber-range"
-            aria-label="Chapter scrubber"
+            aria-label={scrubberScope === 'TOC' ? 'Table of Contents scrubber' : 'Chapter scrubber'}
             min={0}
             max={Math.max(0, scrubberChapters.length - 1)}
             value={displayedScrubIdx}

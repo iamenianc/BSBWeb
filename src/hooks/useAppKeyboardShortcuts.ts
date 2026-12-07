@@ -83,6 +83,15 @@ export function useAppKeyboardShortcuts({
       } else if (lower === 'a') {
         e.preventDefault();
         onOpenArchive();
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (k === '+' || k === '=')) {
+        e.preventDefault();
+        onStepFontSize(fontSizeSp + 1);
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && k === '-') {
+        e.preventDefault();
+        onStepFontSize(fontSizeSp - 1);
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && k === '0') {
+        e.preventDefault();
+        onStepFontSize(19);
       } else if (activeView === 'HOME') {
         return;
       } else if (lower === 'h') {
@@ -97,15 +106,6 @@ export function useAppKeyboardShortcuts({
       } else if (k === ']') {
         e.preventDefault();
         onStepChapter(1, 'start');
-      } else if (k === '+' || k === '=') {
-        e.preventDefault();
-        onStepFontSize(fontSizeSp + 1);
-      } else if (k === '-') {
-        e.preventDefault();
-        onStepFontSize(fontSizeSp - 1);
-      } else if (k === '0') {
-        e.preventDefault();
-        onStepFontSize(19);
       } else if (
         readingMode === 'PAGINATED' &&
         (k === 'ArrowRight' ||

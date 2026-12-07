@@ -65,6 +65,10 @@ export function useScrollModeReader({
   bookNameRef.current = bookContent.book.name;
 
   const [scrollVerseSpan, setScrollVerseSpan] = useState<string>(`${chapterNumber}:1`);
+  const [scrollTocLocation, setScrollTocLocation] = useState<{
+    bookId: number;
+    chapter: number;
+  } | null>(null);
 
   const restoredScrollKeyRef = useRef('');
   const scrollAnchorRef = useRef<{
@@ -114,6 +118,7 @@ export function useScrollModeReader({
       }
     }
     if (firstV && lastV) {
+      setScrollTocLocation(null);
       if (!scrollReflowGuardRef.current) {
         scrollAnchorRef.current = {
           bookId: firstV.bookId,
@@ -133,6 +138,30 @@ export function useScrollModeReader({
         );
       } else {
         setScrollVerseSpan(`${activeBookName} ${firstV.ch}:${firstV.v}–${lastV.ch}:${lastV.v}`);
+      }
+    } else {
+      const tocEl = el.querySelector<HTMLElement>('[data-front-matter-toc="true"]');
+      if (tocEl && tocEl.getBoundingClientRect().bottom >= vTop) {
+        setScrollVerseSpan('Table of Contents');
+        let matchedBookId = 1;
+        let matchedChapter = 1;
+        const tocBooks = tocEl.querySelectorAll<HTMLElement>('.bible-toc__book[data-toc-book]');
+        for (const bEl of tocBooks) {
+          const bRect = bEl.getBoundingClientRect();
+          if (bRect.bottom < vTop) continue;
+          const bId = Number(bEl.dataset.tocBook);
+          if (Number.isFinite(bId)) matchedBookId = bId;
+          const chEls = bEl.querySelectorAll<HTMLElement>('.bible-toc__chapter[data-toc-chapter]');
+          for (const cEl of chEls) {
+            if (cEl.getBoundingClientRect().bottom >= vTop) {
+              const ch = Number(cEl.dataset.tocChapter);
+              if (Number.isFinite(ch)) matchedChapter = ch;
+              break;
+            }
+          }
+          break;
+        }
+        setScrollTocLocation({ bookId: matchedBookId, chapter: matchedChapter });
       }
     }
   }, []);
@@ -558,10 +587,43 @@ export function useScrollModeReader({
     });
   }, [checkInfiniteBounds, updateVisibleScrollSpan, onPersistPosition]);
 
+  const jumpToTocChapter = useCallback(
+    (tocBookId: number, tocChapter: number) => {
+      if (isPaginated) return;
+      const el = scrollerRef.current;
+      if (!el) return;
+      const bookEl = el.querySelector<HTMLElement>(`.bible-toc__book[data-toc-book="${tocBookId}"]`);
+      const chEl =
+        bookEl?.querySelector<HTMLElement>(
+          `.bible-toc__chapter[data-toc-chapter="${tocChapter}"]`,
+        ) ?? bookEl;
+      if (!chEl) return;
+      const prevCv = bookEl ? bookEl.style.contentVisibility : '';
+      if (bookEl) bookEl.style.contentVisibility = 'visible';
+      const align = () => {
+        const elRect = el.getBoundingClientRect();
+        const tRect = chEl.getBoundingClientRect();
+        el.scrollTop = Math.max(0, tRect.top - elRect.top + el.scrollTop - 18);
+      };
+      align();
+      requestAnimationFrame(() => {
+        align();
+        requestAnimationFrame(() => {
+          align();
+          if (bookEl) bookEl.style.contentVisibility = prevCv;
+          updateVisibleScrollSpan(el);
+        });
+      });
+    },
+    [isPaginated, updateVisibleScrollSpan],
+  );
+
   return {
     scrollerRef,
     scrollColRef,
     scrollVerseSpan,
+    scrollTocLocation,
     handleScroll,
+    jumpToTocChapter,
   };
 }

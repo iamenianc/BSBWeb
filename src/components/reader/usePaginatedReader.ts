@@ -103,11 +103,16 @@ export function usePaginatedReader({
   const [isTwoCol, setIsTwoCol] = useState(() => !isMobilePortraitViewport());
   const [pagVerseSpan, setPagVerseSpan] = useState<string>(`${chapterNumber}:1`);
   const [pagActiveChapter, setPagActiveChapter] = useState<number>(chapterNumber);
+  const [pagTocLocation, setPagTocLocation] = useState<{ bookId: number; chapter: number } | null>(
+    null,
+  );
 
   const pageIndexRef = useRef(pageIndex);
   pageIndexRef.current = pageIndex;
   const pageCountRef = useRef(pageCount);
   pageCountRef.current = pageCount;
+  const pageStepRef = useRef(pageStep);
+  pageStepRef.current = pageStep;
   const pagChapterRef = useRef(pagActiveChapter);
   pagChapterRef.current = pagActiveChapter;
 
@@ -122,6 +127,8 @@ export function usePaginatedReader({
   const handledPaginatedKeyRef = useRef<string>('');
   const pagVerseOffsetsRef = useRef<Array<{ ch: number; v: number; x: number }>>([]);
   const pagChapterOffsetsRef = useRef<Array<{ ch: number; x: number }>>([]);
+  const pagTocChapterOffsetsRef = useRef<Array<{ bookId: number; ch: number; x: number }>>([]);
+  const pagTocEndPageRef = useRef(-1);
   const lastMeasuredSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   // Compute live visible verse span inside Paginated view using cached O(log N) binary search
@@ -164,6 +171,7 @@ export function usePaginatedReader({
         if (recordAnchor) {
           pagAnchorVerseRef.current = { bookId, ch: firstCh, v: firstV };
         }
+        setPagTocLocation(null);
         if (firstCh === lastCh) {
           setPagVerseSpan(lastV > firstV ? `${firstCh}:${firstV}–${lastV}` : `${firstCh}:${firstV}`);
         } else {
@@ -187,17 +195,44 @@ export function usePaginatedReader({
           if (recordAnchor) {
             pagAnchorVerseRef.current = { bookId, ch: matchedCh, v: 1 };
           }
+          setPagTocLocation(null);
           setPagActiveChapter(matchedCh);
           setPagVerseSpan(`${matchedCh}:1`);
         } else if (bookId === 1 && bibleTocRef.current) {
           if (recordAnchor) {
             pagAnchorVerseRef.current = null;
           }
+          const tocChs = pagTocChapterOffsetsRef.current;
+          let matchedToc: { bookId: number; ch: number } | null = null;
+          if (tocChs.length > 0) {
+            let lo = 0;
+            let hi = tocChs.length;
+            const minX = leftBound - 6;
+            while (lo < hi) {
+              const mid = (lo + hi) >> 1;
+              const midItem = tocChs[mid];
+              if (midItem && midItem.x < minX) lo = mid + 1;
+              else hi = mid;
+            }
+            const atOrAfter = tocChs[lo];
+            if (atOrAfter && atOrAfter.x <= rightBound) {
+              matchedToc = { bookId: atOrAfter.bookId, ch: atOrAfter.ch };
+            } else if (lo > 0) {
+              const prev = tocChs[lo - 1];
+              if (prev) matchedToc = { bookId: prev.bookId, ch: prev.ch };
+            }
+          }
+          setPagTocLocation(
+            matchedToc
+              ? { bookId: matchedToc.bookId, chapter: matchedToc.ch }
+              : { bookId: 1, chapter: 1 },
+          );
           setPagVerseSpan('Table of Contents');
         } else if (targetPageIdx === 0) {
           if (recordAnchor) {
             pagAnchorVerseRef.current = null;
           }
+          setPagTocLocation(null);
           setPagActiveChapter(1);
           setPagVerseSpan('');
         }
@@ -262,6 +297,35 @@ export function usePaginatedReader({
     }
     chOffsets.sort((a, b) => a.x - b.x || a.ch - b.ch);
     pagChapterOffsetsRef.current = chOffsets;
+
+    const tocEl = flow.querySelector<HTMLElement>('[data-front-matter-toc="true"]');
+    if (tocEl) {
+      const nextEl = tocEl.nextElementSibling as HTMLElement | null;
+      const afterTocX = nextEl
+        ? firstBoxLeft(nextEl)
+        : chOffsets[0]
+          ? chOffsets[0].x
+          : 0;
+      pagTocEndPageRef.current =
+        afterTocX > 0 ? Math.max(0, Math.floor((afterTocX - 2) / Math.max(1, step))) : -1;
+
+      const tocChEls = tocEl.querySelectorAll<HTMLElement>(
+        '.bible-toc__chapter[data-toc-book][data-toc-chapter]',
+      );
+      const tocChOffsets: Array<{ bookId: number; ch: number; x: number }> = [];
+      for (const el of tocChEls) {
+        const bId = Number(el.dataset.tocBook);
+        const ch = Number(el.dataset.tocChapter);
+        if (!Number.isFinite(bId) || !Number.isFinite(ch)) continue;
+        tocChOffsets.push({ bookId: bId, ch, x: firstBoxLeft(el) });
+      }
+      tocChOffsets.sort((a, b) => a.x - b.x || a.bookId - b.bookId || a.ch - b.ch);
+      pagTocChapterOffsetsRef.current = tocChOffsets;
+    } else {
+      pagTocEndPageRef.current = -1;
+      pagTocChapterOffsetsRef.current = [];
+    }
+
     lastMeasuredSizeRef.current = { w: rawW, h: vp.clientHeight };
 
     return { cw, gap, spanW, step, twoCol, total };
@@ -587,6 +651,18 @@ export function usePaginatedReader({
     onPersistPosition,
   ]);
 
+  const isTocPage = useCallback(
+    (pg: number): boolean => {
+      if (bookId !== 1 || !bibleTocRef.current) return false;
+      const tocEnd = pagTocEndPageRef.current;
+      if (tocEnd >= 0 && pg <= tocEnd) return true;
+      const firstCh = pagChapterOffsetsRef.current[0];
+      if (firstCh && pg * pageStepRef.current < firstCh.x - 8) return true;
+      return false;
+    },
+    [bookId],
+  );
+
   // Book-wide Paginated navigation
   const goNextPage = useCallback(() => {
     pendingLandingRef.current = null;
@@ -598,17 +674,25 @@ export function usePaginatedReader({
     const total = pageCountRef.current;
     if (cur + 1 < total) {
       const next = cur + 1;
-      startBookPageTurn(1);
+      const inToc = isTocPage(cur) || isTocPage(next);
+      if (inToc) {
+        cancelBookTurnRef.current?.();
+      } else {
+        startBookPageTurn(1);
+      }
       pageIndexRef.current = next;
       setPageIndex(next);
       updatePaginatedSpan(next);
-      onPageTurnAnimation(1);
+      if (!inToc) {
+        onPageTurnAnimation(1);
+      }
       onPersistPosition(next, next / Math.max(1, total - 1));
     } else if (hasNextBook) {
       onNextBook();
     }
   }, [
     isPaginated,
+    isTocPage,
     hasNextChapter,
     hasNextBook,
     onNextChapter,
@@ -629,17 +713,25 @@ export function usePaginatedReader({
     const total = pageCountRef.current;
     if (cur > 0) {
       const prev = cur - 1;
-      startBookPageTurn(-1);
+      const inToc = isTocPage(cur) || isTocPage(prev);
+      if (inToc) {
+        cancelBookTurnRef.current?.();
+      } else {
+        startBookPageTurn(-1);
+      }
       pageIndexRef.current = prev;
       setPageIndex(prev);
       updatePaginatedSpan(prev);
-      onPageTurnAnimation(-1);
+      if (!inToc) {
+        onPageTurnAnimation(-1);
+      }
       onPersistPosition(prev, prev / Math.max(1, total - 1));
     } else if (hasPrevBook) {
       onPrevBook();
     }
   }, [
     isPaginated,
+    isTocPage,
     hasPrevChapter,
     hasPrevBook,
     onPrevChapter,
@@ -777,6 +869,27 @@ export function usePaginatedReader({
     };
   }, [isPaginated, lastGestureAtRef, onStepFontSize, goNextPage, goPrevPage]);
 
+  const jumpToTocChapter = useCallback(
+    (tocBookId: number, tocChapter: number) => {
+      if (!isPaginated) return;
+      pendingLandingRef.current = null;
+      const step = pageStepRef.current;
+      const total = pageCountRef.current;
+      const hit = pagTocChapterOffsetsRef.current.find(
+        (item) => item.bookId === tocBookId && item.ch === tocChapter,
+      );
+      const targetPg = hit
+        ? Math.max(0, Math.min(total - 1, Math.floor((hit.x + 2) / Math.max(1, step))))
+        : findPaginatedPageForToc(tocBookId, step, total);
+      cancelBookTurnRef.current?.();
+      pageIndexRef.current = targetPg;
+      setPageIndex(targetPg);
+      updatePaginatedSpan(targetPg, step, true);
+      onPersistPosition(targetPg, targetPg / Math.max(1, total - 1));
+    },
+    [isPaginated, findPaginatedPageForToc, updatePaginatedSpan, onPersistPosition],
+  );
+
   return {
     sheetRef,
     pagStageRef,
@@ -791,7 +904,9 @@ export function usePaginatedReader({
     isTwoCol,
     pagVerseSpan,
     pagActiveChapter,
+    pagTocLocation,
     goNextPage,
     goPrevPage,
+    jumpToTocChapter,
   };
 }

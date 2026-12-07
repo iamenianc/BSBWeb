@@ -13,7 +13,7 @@ export function InstallAppDialog({ open, platformHint, onClose }: InstallAppDial
       <div className="install-guide">
         <div className="install-guide__hero">
           <span className="home-brand__monogram install-guide__icon" aria-hidden="true">
-            B
+            BSB
           </span>
           <div>
             <p className="install-guide__title">Berean Standard Bible</p>

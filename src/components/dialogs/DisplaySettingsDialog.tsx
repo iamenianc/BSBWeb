@@ -1,7 +1,17 @@
-﻿import type { ChapterNumeralStyle, CopyFormat, ReaderSettings, ReadingMode } from '../../data/models';
-import { FONT_LIST, THEME_LIST } from '../../theme/palettes';
+﻿import { useEffect, useId, useState } from 'react';
+import type {
+  ChapterNumeralStyle,
+  CopyFormat,
+  FontCategory,
+  ReaderSettings,
+  ReadingMode,
+} from '../../data/models';
+import { FONTS, SANS_FONTS, SERIF_FONTS, THEME_LIST } from '../../theme/palettes';
 import { useViewportFlags } from '../../utils/viewport';
+import { IconChevronDown } from '../Icons';
 import { ModalDialog, useMediaMatches } from './ModalDialog';
+
+const GENESIS_1_1_SAMPLE = 'In the beginning God created the heavens and the earth.';
 
 /* ---------------- Display & Settings Dialog ---------------- */
 
@@ -28,25 +38,132 @@ export function DisplaySettingsDialog({
   const { isPhonePortrait } = useViewportFlags();
   const reducedMotion = useMediaMatches('(prefers-reduced-motion: reduce)');
   const isLargePrint = settings.fontSizeSp >= 24;
+  const [expandedFontCategory, setExpandedFontCategory] = useState<FontCategory | null>(null);
+  const fontPickerPanelId = useId();
+
+  useEffect(() => {
+    if (!open) setExpandedFontCategory(null);
+  }, [open]);
+
+  const activeFont = FONTS[settings.fontChoice] ?? FONTS.SOURCE_SERIF_4;
+  const activeCategory = activeFont.category;
+  const expandedFonts =
+    expandedFontCategory === 'SERIF'
+      ? SERIF_FONTS
+      : expandedFontCategory === 'SANS'
+        ? SANS_FONTS
+        : [];
+
+  const toggleFontCategory = (category: FontCategory) => {
+    setExpandedFontCategory((prev) => (prev === category ? null : category));
+  };
 
   return (
     <ModalDialog open={open} title="Display & Typography" onClose={onClose} wide>
       <div className="display-settings-single">
         <div className="settings-section">
           <h2 className="settings-label">Typeface</h2>
-          <div className="font-grid">
-            {FONT_LIST.map((f) => (
-              <button
-                key={f.choice}
-                type="button"
-                className={`font-tile ${settings.fontChoice === f.choice ? 'is-active' : ''}`}
-                style={{ fontFamily: f.cssFamily }}
-                onClick={() => onUpdate((s) => ({ ...s, fontChoice: f.choice }))}
-              >
-                <strong>{f.label}</strong>
-              </button>
-            ))}
+          <div className="font-category-grid">
+            {(
+              [
+                {
+                  category: 'SERIF' as const,
+                  label: 'Serif',
+                  count: SERIF_FONTS.length,
+                  previewFamily:
+                    activeCategory === 'SERIF'
+                      ? activeFont.cssFamily
+                      : FONTS.SOURCE_SERIF_4.cssFamily,
+                },
+                {
+                  category: 'SANS' as const,
+                  label: 'Sans Serif',
+                  count: SANS_FONTS.length,
+                  previewFamily:
+                    activeCategory === 'SANS'
+                      ? activeFont.cssFamily
+                      : FONTS.ATKINSON_HYPERLEGIBLE.cssFamily,
+                },
+              ]
+            ).map((group) => {
+              const isSelectedGroup = activeCategory === group.category;
+              const isExpanded = expandedFontCategory === group.category;
+              return (
+                <button
+                  key={group.category}
+                  type="button"
+                  className={`font-category-btn ${isSelectedGroup ? 'is-active' : ''} ${isExpanded ? 'is-expanded' : ''}`}
+                  aria-expanded={isExpanded}
+                  aria-controls={fontPickerPanelId}
+                  onClick={() => toggleFontCategory(group.category)}
+                >
+                  <span className="font-category-btn__copy">
+                    <strong
+                      className="font-category-btn__title"
+                      style={{ fontFamily: group.previewFamily }}
+                    >
+                      {group.label}
+                    </strong>
+                    <span className="font-category-btn__meta">
+                      {isSelectedGroup ? activeFont.label : `${group.count} typefaces`}
+                    </span>
+                  </span>
+                  <IconChevronDown size={15} className="font-category-btn__chevron" />
+                </button>
+              );
+            })}
           </div>
+
+          {expandedFontCategory && (
+            <div
+              id={fontPickerPanelId}
+              className="font-picker-panel"
+              role="region"
+              aria-label={
+                expandedFontCategory === 'SERIF' ? 'Serif typefaces' : 'Sans serif typefaces'
+              }
+            >
+              <div className="font-picker-panel__head">
+                <span className="font-picker-panel__title">
+                  {expandedFontCategory === 'SERIF' ? 'Serif Typefaces' : 'Sans Serif Typefaces'}
+                </span>
+                <span className="font-picker-panel__ref">Genesis 1:1</span>
+              </div>
+              <div className="font-option-list">
+                {expandedFonts.map((f) => {
+                  const isCurrent = settings.fontChoice === f.choice;
+                  return (
+                    <button
+                      key={f.choice}
+                      type="button"
+                      className={`font-option-card ${isCurrent ? 'is-active' : ''}`}
+                      aria-pressed={isCurrent}
+                      onClick={() => onUpdate((s) => ({ ...s, fontChoice: f.choice }))}
+                    >
+                      <span className="font-option-card__head">
+                        <span className="font-option-card__identity">
+                          <strong
+                            className="font-option-card__name"
+                            style={{ fontFamily: f.cssFamily }}
+                          >
+                            {f.label}
+                          </strong>
+                          <span className="font-option-card__sub">{f.subtitle}</span>
+                        </span>
+                        {isCurrent && <span className="font-option-card__badge">Selected</span>}
+                      </span>
+                      <span
+                        className="font-option-card__sample"
+                        style={{ fontFamily: f.cssFamily }}
+                      >
+                        {GENESIS_1_1_SAMPLE}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="settings-section settings-sliders">

@@ -42,6 +42,21 @@ describe('archiveNormalizer', () => {
     expect(normalized.settings.lastRead.scrollRatio).toBe(1);
   });
 
+  it('preserves valid serif and sans-serif font choices and falls back on unknown fonts', () => {
+    expect(
+      normalizeArchive({ settings: { fontChoice: 'SYSTEM_SANS' } }).settings.fontChoice,
+    ).toBe('SYSTEM_SANS');
+    expect(
+      normalizeArchive({ settings: { fontChoice: 'HUMANIST_SANS' } }).settings.fontChoice,
+    ).toBe('HUMANIST_SANS');
+    expect(
+      normalizeArchive({ settings: { fontChoice: 'GEOMETRIC_SANS' } }).settings.fontChoice,
+    ).toBe('GEOMETRIC_SANS');
+    expect(
+      normalizeArchive({ settings: { fontChoice: 'UNKNOWN_FONT' } }).settings.fontChoice,
+    ).toBe(DEFAULT_SETTINGS.fontChoice);
+  });
+
   it('sanitizes standalone lastRead positions', () => {
     const pos = sanitizeLastRead({
       bookId: 43,

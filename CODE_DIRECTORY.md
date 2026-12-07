@@ -30,6 +30,7 @@
 | `HomePage.tsx` | Editorial Home / Index landing page shell: top utility masthead, recent study marks ledger, and colophon composing `home/HomeReadingDesk.tsx` and `home/HomeBooksIndex.tsx`. |
 | `home/HomeReadingDesk.tsx` | Daily rotating Scripture passage panel and Continue/Begin Reading desk with live BSB excerpts and recent-chapter snippets. |
 | `home/HomeBooksIndex.tsx` | Complete 66-book index (by literary division or compact canon, OT/NT filter) with inline chapter & section drawers. |
+| `home/homeTypography.ts` | Pure helper computing balanced Home page UI and Scripture scale CSS custom properties (`--bsb-home-scale`, `--bsb-home-reading-scale`, `--bsb-home-reading-line-height`) from `fontSizeSp` and `lineHeightMultiplier`. |
 | `ScrollReader.tsx` | Core reader workspace shell composing paginated (`usePaginatedReader.ts`, `pageTurnAnimation.ts`), scroll (`useScrollModeReader.ts`), overlays (`useReaderOverlays.ts`), press-and-hold (`usePressAndHoldVerse.ts`), and apparatus helpers (`readerApparatus.ts`). |
 | `ChapterBlocks.tsx` | Memoized `ChapterSection` renderer for USFM-style blocks, delegating caret tap resolution to `reader/segmentTap.ts`, styled inline run rendering to `reader/blockRuns.tsx`, and margin notes to `reader/InlineMarginNoteCard.tsx`. |
 | `reader/ReaderTopBar.tsx` | Reader-mode top navigation bar with Home, Books & Chapters trigger, Jump History dropdown, Pages/Scroll mode toggle, Search, Archive, and Typography controls. |
@@ -98,7 +99,7 @@
 
 ### 1. Reading Modes & Layout
 - **Paginated & Continuous Scroll Modes:** Toggle (`M`) between CSS multi-column paginated spreads (with 8-strip curved paper page-turn animation, wheel/swipe navigation, and 2-finger pinch-to-zoom font sizing) and continuous vertical scrolling with automatic adjacent-book prefetching.
-- **Editorial Typography:** Faithful prose/poetry layout (`q1`/`q2`/`qr`/`li`), acrostic headers, optional red-letter text, justified or ragged-right alignment, margin or drop-cap chapter numerals, toggleable verse numbers & section headings, and configurable font size (`11–38 sp`), line height, margins, and reading width.
+- **Editorial Typography:** Faithful prose/poetry layout (`q1`/`q2`/`qr`/`li`), acrostic headers, optional red-letter text, justified or ragged-right alignment, margin or drop-cap chapter numerals, toggleable verse numbers & section headings, and configurable font size (`11–38 sp`), line height, margins, and reading width — with typeface, type size, and Scripture line spacing applied consistently across both the Reader and Home page.
 - **Distraction-Free Chrome:** Auto-hiding header/dock with edge reveal button and dedicated phone-landscape layout.
 
 ### 2. Themes, Fonts & Atmosphere

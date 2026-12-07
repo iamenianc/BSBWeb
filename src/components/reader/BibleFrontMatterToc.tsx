@@ -54,7 +54,12 @@ export const BibleFrontMatterToc = memo(function BibleFrontMatterToc({
             </h2>
 
             {book.chapters.map((ch) => (
-              <div key={`${book.id}:${ch.c}`} className="bible-toc__chapter">
+              <div
+                key={`${book.id}:${ch.c}`}
+                data-toc-book={book.id}
+                data-toc-chapter={ch.c}
+                className="bible-toc__chapter"
+              >
                 <div className="bible-toc__chapter-head">
                   <button
                     type="button"

@@ -36,6 +36,9 @@ const VALID_FONTS = new Set<FontChoice>([
   'SPECTRAL',
   'ALEGREYA',
   'ATKINSON_HYPERLEGIBLE',
+  'SYSTEM_SANS',
+  'HUMANIST_SANS',
+  'GEOMETRIC_SANS',
 ]);
 
 const VALID_CANONS = new Set<CanonOrder>(['PROTESTANT']);
