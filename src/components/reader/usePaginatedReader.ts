@@ -875,9 +875,12 @@ export function usePaginatedReader({
       pendingLandingRef.current = null;
       const step = pageStepRef.current;
       const total = pageCountRef.current;
-      const hit = pagTocChapterOffsetsRef.current.find(
-        (item) => item.bookId === tocBookId && item.ch === tocChapter,
-      );
+      const hit =
+        tocChapter > 1
+          ? pagTocChapterOffsetsRef.current.find(
+              (item) => item.bookId === tocBookId && item.ch === tocChapter,
+            )
+          : undefined;
       const targetPg = hit
         ? Math.max(0, Math.min(total - 1, Math.floor((hit.x + 2) / Math.max(1, step))))
         : findPaginatedPageForToc(tocBookId, step, total);

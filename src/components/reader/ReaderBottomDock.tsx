@@ -56,8 +56,8 @@ export function ReaderBottomDock({
         <div className="bible-scrubber-bar">
           {scrubChapterIndex != null && displayedScrubTarget && (
             <div className="bible-scrubber-tooltip" role="status">
-              {scrubberScope === 'TOC' && displayedScrubTarget.bookId === 19
-                ? `Psalm ${displayedScrubTarget.chapter}`
+              {scrubberScope === 'TOC'
+                ? displayedScrubTarget.bookName
                 : `${displayedScrubTarget.bookName} ${displayedScrubTarget.chapter}`}
             </div>
           )}

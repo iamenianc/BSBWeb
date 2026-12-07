@@ -256,9 +256,31 @@ export const PALETTES: Record<ReadingTheme, BsbPalette> = {
     goldLeaf: '#DAB563',
     highlights: darkHighlights(true),
   },
+  TERMINAL_GREEN: {
+    theme: 'TERMINAL_GREEN',
+    label: 'Terminal Phosphor',
+    shortLabel: 'Terminal',
+    isDark: true,
+    paper: '#000000',
+    desk: '#0A0B0A',
+    cover: '#161816',
+    surface: '#1A1C1A',
+    surfaceSubtle: '#111311',
+    ink: '#2CE64B',
+    inkSecondary: '#20B53A',
+    inkMuted: '#5B6E5E',
+    hairline: '#2D312D',
+    accent: '#238636',
+    accentSubtle: 'rgba(44, 230, 75, 0.14)',
+    selectionBg: 'rgba(44, 230, 75, 0.24)',
+    goldLeaf: '#2CE64B',
+    highlights: darkHighlights(true),
+  },
 };
 
 export const THEME_LIST: BsbPalette[] = Object.values(PALETTES);
+export const LIGHT_THEMES: BsbPalette[] = THEME_LIST.filter((t) => !t.isDark);
+export const DARK_THEMES: BsbPalette[] = THEME_LIST.filter((t) => t.isDark);
 
 export interface FontMeta {
   choice: FontChoice;
@@ -341,6 +363,15 @@ export const FONTS: Record<FontChoice, FontMeta> = {
     shortLabel: 'Geometric',
     subtitle: 'Crisp geometric sans-serif',
     cssFamily: '"Avenir Next", Avenir, "Century Gothic", "Trebuchet MS", sans-serif',
+  },
+  TERMINAL_MONO: {
+    choice: 'TERMINAL_MONO',
+    category: 'SANS',
+    label: 'Terminal Mono',
+    shortLabel: 'Terminal',
+    subtitle: 'CRT terminal sans-serif monospace',
+    cssFamily:
+      '"Cascadia Mono", "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace',
   },
 };
 

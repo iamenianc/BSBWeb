@@ -32,8 +32,14 @@ export function useChapterScrubber(
 
   const scrubberChapters = useMemo<ScrubberChapterItem[]>(() => {
     const list: ScrubberChapterItem[] = [];
+    if (effectiveScope === 'TOC') {
+      for (const b of books) {
+        list.push({ bookId: b.id, bookName: b.name, shortName: b.shortName, chapter: 1 });
+      }
+      return list;
+    }
     const targetBooks =
-      effectiveScope === 'TOC' || effectiveScope === 'ALL'
+      effectiveScope === 'ALL'
         ? books
         : effectiveScope === 'BOOK'
           ? books.filter((b) => b.id === currentBookId)
@@ -52,11 +58,14 @@ export function useChapterScrubber(
   const activeCh = tocLocation ? tocLocation.chapter : activeChapter;
 
   const currentScrubberIdx = useMemo(() => {
-    const found = scrubberChapters.findIndex(
-      (item) => item.bookId === activeBookId && item.chapter === activeCh,
-    );
+    const found =
+      effectiveScope === 'TOC'
+        ? scrubberChapters.findIndex((item) => item.bookId === activeBookId)
+        : scrubberChapters.findIndex(
+            (item) => item.bookId === activeBookId && item.chapter === activeCh,
+          );
     return found >= 0 ? found : 0;
-  }, [scrubberChapters, activeBookId, activeCh]);
+  }, [scrubberChapters, effectiveScope, activeBookId, activeCh]);
 
   const displayedScrubIdx = scrubChapterIndex ?? currentScrubberIdx;
   const displayedScrubTarget = scrubberChapters[displayedScrubIdx] ?? scrubberChapters[0];

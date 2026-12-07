@@ -27,6 +27,7 @@ const VALID_THEMES = new Set<ReadingTheme>([
   'AMOLED_DARK',
   'HIGH_CONTRAST_LIGHT',
   'HIGH_CONTRAST_DARK',
+  'TERMINAL_GREEN',
 ]);
 
 const VALID_FONTS = new Set<FontChoice>([
@@ -39,6 +40,7 @@ const VALID_FONTS = new Set<FontChoice>([
   'SYSTEM_SANS',
   'HUMANIST_SANS',
   'GEOMETRIC_SANS',
+  'TERMINAL_MONO',
 ]);
 
 const VALID_CANONS = new Set<CanonOrder>(['PROTESTANT']);

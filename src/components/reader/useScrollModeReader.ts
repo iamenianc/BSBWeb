@@ -594,9 +594,11 @@ export function useScrollModeReader({
       if (!el) return;
       const bookEl = el.querySelector<HTMLElement>(`.bible-toc__book[data-toc-book="${tocBookId}"]`);
       const chEl =
-        bookEl?.querySelector<HTMLElement>(
-          `.bible-toc__chapter[data-toc-chapter="${tocChapter}"]`,
-        ) ?? bookEl;
+        tocChapter > 1
+          ? (bookEl?.querySelector<HTMLElement>(
+              `.bible-toc__chapter[data-toc-chapter="${tocChapter}"]`,
+            ) ?? bookEl)
+          : bookEl;
       if (!chEl) return;
       const prevCv = bookEl ? bookEl.style.contentVisibility : '';
       if (bookEl) bookEl.style.contentVisibility = 'visible';

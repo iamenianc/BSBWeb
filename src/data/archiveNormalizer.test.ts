@@ -53,6 +53,10 @@ describe('archiveNormalizer', () => {
       normalizeArchive({ settings: { fontChoice: 'GEOMETRIC_SANS' } }).settings.fontChoice,
     ).toBe('GEOMETRIC_SANS');
     expect(
+      normalizeArchive({ settings: { fontChoice: 'TERMINAL_MONO', theme: 'TERMINAL_GREEN' } })
+        .settings,
+    ).toMatchObject({ fontChoice: 'TERMINAL_MONO', theme: 'TERMINAL_GREEN' });
+    expect(
       normalizeArchive({ settings: { fontChoice: 'UNKNOWN_FONT' } }).settings.fontChoice,
     ).toBe(DEFAULT_SETTINGS.fontChoice);
   });

@@ -6,7 +6,15 @@ import type {
   ReaderSettings,
   ReadingMode,
 } from '../../data/models';
-import { FONTS, SANS_FONTS, SERIF_FONTS, THEME_LIST } from '../../theme/palettes';
+import {
+  DARK_THEMES,
+  FONTS,
+  LIGHT_THEMES,
+  PALETTES,
+  SANS_FONTS,
+  SERIF_FONTS,
+  THEME_LIST,
+} from '../../theme/palettes';
 import { useViewportFlags } from '../../utils/viewport';
 import { IconChevronDown } from '../Icons';
 import { ModalDialog, useMediaMatches } from './ModalDialog';
@@ -37,12 +45,18 @@ export function DisplaySettingsDialog({
   const isPaginated = settings.readingMode === 'PAGINATED';
   const { isPhonePortrait } = useViewportFlags();
   const reducedMotion = useMediaMatches('(prefers-reduced-motion: reduce)');
+  const systemPrefersDark = useMediaMatches('(prefers-color-scheme: dark)');
   const isLargePrint = settings.fontSizeSp >= 24;
   const [expandedFontCategory, setExpandedFontCategory] = useState<FontCategory | null>(null);
+  const [expandedThemeGroup, setExpandedThemeGroup] = useState<'LIGHT' | 'DARK' | null>(null);
   const fontPickerPanelId = useId();
+  const themePickerPanelId = useId();
 
   useEffect(() => {
-    if (!open) setExpandedFontCategory(null);
+    if (!open) {
+      setExpandedFontCategory(null);
+      setExpandedThemeGroup(null);
+    }
   }, [open]);
 
   const activeFont = FONTS[settings.fontChoice] ?? FONTS.SOURCE_SERIF_4;
@@ -54,8 +68,34 @@ export function DisplaySettingsDialog({
         ? SANS_FONTS
         : [];
 
+  const effectiveThemeKey = settings.followSystemTheme
+    ? systemPrefersDark
+      ? settings.preferredDarkTheme
+      : settings.preferredLightTheme
+    : settings.theme;
+  const activePalette = PALETTES[effectiveThemeKey] ?? PALETTES.WARM_CREAM;
+  const activeThemeGroup: 'LIGHT' | 'DARK' = activePalette.isDark ? 'DARK' : 'LIGHT';
+  const lightPreviewPalette =
+    !activePalette.isDark
+      ? activePalette
+      : (PALETTES[settings.preferredLightTheme] ?? PALETTES.WARM_CREAM);
+  const darkPreviewPalette =
+    activePalette.isDark
+      ? activePalette
+      : (PALETTES[settings.preferredDarkTheme] ?? PALETTES.SOFT_CHARCOAL);
+  const expandedThemes =
+    expandedThemeGroup === 'LIGHT'
+      ? LIGHT_THEMES
+      : expandedThemeGroup === 'DARK'
+        ? DARK_THEMES
+        : [];
+
   const toggleFontCategory = (category: FontCategory) => {
     setExpandedFontCategory((prev) => (prev === category ? null : category));
+  };
+
+  const toggleThemeGroup = (group: 'LIGHT' | 'DARK') => {
+    setExpandedThemeGroup((prev) => (prev === group ? null : group));
   };
 
   return (
@@ -357,36 +397,130 @@ export function DisplaySettingsDialog({
 
         <div className="settings-section">
           <h2 className="settings-label">Paper Palette</h2>
-            <div className="theme-grid">
-              {THEME_LIST.map((t) => (
+          <div className="font-category-grid">
+            {(
+              [
+                {
+                  group: 'LIGHT' as const,
+                  label: 'Light',
+                  count: LIGHT_THEMES.length,
+                  palette: lightPreviewPalette,
+                },
+                {
+                  group: 'DARK' as const,
+                  label: 'Dark',
+                  count: DARK_THEMES.length,
+                  palette: darkPreviewPalette,
+                },
+              ]
+            ).map((item) => {
+              const isSelectedGroup = activeThemeGroup === item.group;
+              const isExpanded = expandedThemeGroup === item.group;
+              return (
                 <button
-                  key={t.theme}
+                  key={item.group}
                   type="button"
-                  className={`theme-tile ${!settings.followSystemTheme && settings.theme === t.theme ? 'is-active' : ''}`}
-                  style={{
-                    backgroundColor: t.paper,
-                    color: t.ink,
-                    borderColor: !settings.followSystemTheme && settings.theme === t.theme ? t.accent : t.hairline,
-                  }}
-                  onClick={() =>
-                    onUpdate((s) => ({
-                      ...s,
-                      theme: t.theme,
-                      followSystemTheme: false,
-                      preferredLightTheme: t.isDark ? s.preferredLightTheme : t.theme,
-                      preferredDarkTheme: t.isDark ? t.theme : s.preferredDarkTheme,
-                    }))
-                  }
+                  className={`font-category-btn theme-category-btn ${isSelectedGroup ? 'is-active' : ''} ${isExpanded ? 'is-expanded' : ''}`}
+                  aria-expanded={isExpanded}
+                  aria-controls={themePickerPanelId}
+                  onClick={() => toggleThemeGroup(item.group)}
                 >
-                  <span className="theme-tile__dot" style={{ borderColor: t.hairline }}>
-                    <span style={{ backgroundColor: t.desk }} />
-                    <span style={{ backgroundColor: t.accent }} />
+                  <span className="theme-category-btn__lead">
+                    <span
+                      className="theme-category-btn__swatch"
+                      style={{
+                        backgroundColor: item.palette.paper,
+                        borderColor: item.palette.hairline,
+                      }}
+                      aria-hidden="true"
+                    >
+                      <span style={{ backgroundColor: item.palette.ink }} />
+                      <span style={{ backgroundColor: item.palette.accent }} />
+                    </span>
+                    <span className="font-category-btn__copy">
+                      <strong className="font-category-btn__title">{item.label}</strong>
+                      <span className="font-category-btn__meta">
+                        {isSelectedGroup ? activePalette.label : `${item.count} themes`}
+                      </span>
+                    </span>
                   </span>
-                  <span>{t.shortLabel}</span>
+                  <IconChevronDown size={15} className="font-category-btn__chevron" />
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
+
+          {expandedThemeGroup && (
+            <div
+              id={themePickerPanelId}
+              className="font-picker-panel"
+              role="region"
+              aria-label={expandedThemeGroup === 'LIGHT' ? 'Light themes' : 'Dark themes'}
+            >
+              <div className="font-picker-panel__head">
+                <span className="font-picker-panel__title">
+                  {expandedThemeGroup === 'LIGHT' ? 'Light Paper Themes' : 'Dark Paper Themes'}
+                </span>
+                <span className="font-picker-panel__ref">Genesis 1:1</span>
+              </div>
+              <div className="theme-option-list">
+                {expandedThemes.map((t) => {
+                  const isCurrent = !settings.followSystemTheme && settings.theme === t.theme;
+                  return (
+                    <button
+                      key={t.theme}
+                      type="button"
+                      className={`theme-option-card ${isCurrent ? 'is-active' : ''}`}
+                      aria-pressed={isCurrent}
+                      style={{
+                        backgroundColor: t.paper,
+                        color: t.ink,
+                        borderColor: isCurrent ? t.accent : t.hairline,
+                      }}
+                      onClick={() =>
+                        onUpdate((s) => ({
+                          ...s,
+                          theme: t.theme,
+                          followSystemTheme: false,
+                          preferredLightTheme: t.isDark ? s.preferredLightTheme : t.theme,
+                          preferredDarkTheme: t.isDark ? t.theme : s.preferredDarkTheme,
+                        }))
+                      }
+                    >
+                      <span className="theme-option-card__head">
+                        <span className="theme-option-card__identity">
+                          <span
+                            className="theme-tile__dot"
+                            style={{ borderColor: t.hairline }}
+                            aria-hidden="true"
+                          >
+                            <span style={{ backgroundColor: t.desk }} />
+                            <span style={{ backgroundColor: t.accent }} />
+                          </span>
+                          <strong className="theme-option-card__name">{t.label}</strong>
+                        </span>
+                        {isCurrent && (
+                          <span
+                            className="font-option-card__badge"
+                            style={{ color: t.accent }}
+                          >
+                            Selected
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className="theme-option-card__sample"
+                        style={{ color: t.inkSecondary }}
+                      >
+                        {GENESIS_1_1_SAMPLE}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
 
           <div className="settings-section settings-toggles">
             <label className="toggle-row">

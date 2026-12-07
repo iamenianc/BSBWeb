@@ -271,7 +271,8 @@ export type ReadingTheme =
   | 'DARK_BLUE'
   | 'AMOLED_DARK'
   | 'HIGH_CONTRAST_LIGHT'
-  | 'HIGH_CONTRAST_DARK';
+  | 'HIGH_CONTRAST_DARK'
+  | 'TERMINAL_GREEN';
 
 export type FontCategory = 'SERIF' | 'SANS';
 
@@ -284,7 +285,8 @@ export type FontChoice =
   | 'ATKINSON_HYPERLEGIBLE'
   | 'SYSTEM_SANS'
   | 'HUMANIST_SANS'
-  | 'GEOMETRIC_SANS';
+  | 'GEOMETRIC_SANS'
+  | 'TERMINAL_MONO';
 
 export type ReadingMode = 'PAGINATED' | 'SCROLL';
 export type CanonOrder = 'PROTESTANT';
