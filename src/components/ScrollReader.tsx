@@ -279,6 +279,8 @@ export function ScrollReader({
   const lastGestureAtRef = useRef<number>(0);
   const lastTapRef = useRef<{ time: number; x: number; y: number; count: number } | null>(null);
   const dismissedFloatingAtRef = useRef<number>(0);
+  const holdTriggeredAtRef = useRef<number>(0);
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
 
   const refSheetReqIdRef = useRef(0);
   const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -330,19 +332,132 @@ export function ScrollReader({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [copyFormatOpen, referenceSheet, activeSectionSummary, versePeek]);
 
-  // Absorb the click immediately following an outside-tap dismissal so it doesn't select text
+  // Absorb the click immediately following an outside-tap dismissal or press-and-hold selection
   useEffect(() => {
     const onClickCapture = (e: MouseEvent) => {
-      if (performance.now() - dismissedFloatingAtRef.current > 400) return;
+      const now = performance.now();
+      if (now - holdTriggeredAtRef.current <= 500) {
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+      }
+      if (now - dismissedFloatingAtRef.current > 400) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('.top-bar, .reader-bottom-dock, button, a, input, textarea, dialog')) {
         return;
       }
       e.stopPropagation();
     };
+    const onContextMenuCapture = (e: MouseEvent) => {
+      if (performance.now() - holdTriggeredAtRef.current <= 600) {
+        e.preventDefault();
+      }
+    };
     document.addEventListener('click', onClickCapture, true);
-    return () => document.removeEventListener('click', onClickCapture, true);
+    document.addEventListener('contextmenu', onContextMenuCapture, true);
+    return () => {
+      document.removeEventListener('click', onClickCapture, true);
+      document.removeEventListener('contextmenu', onContextMenuCapture, true);
+    };
   }, []);
+
+  // Press-and-hold on scripture text selects the entire verse
+  useEffect(() => {
+    const ws = workspaceRef.current;
+    if (!ws) return;
+
+    const HOLD_MS = 450;
+    const MOVE_TOLERANCE_PX = 10;
+
+    let timerId: number | null = null;
+    let activePointerId: number | null = null;
+    let startX = 0;
+    let startY = 0;
+
+    const cancelHold = () => {
+      if (timerId != null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      activePointerId = null;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (!e.isPrimary) {
+        cancelHold();
+        return;
+      }
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest(
+          '.top-bar, .reader-bottom-dock, .floating-card, .verse-marker, .right-gutter-stack, .inline-margin-note, dialog, button, a, input, textarea',
+        )
+      ) {
+        return;
+      }
+
+      const blockEl = target.closest<HTMLElement>('.scripture-block');
+      if (!blockEl) return;
+
+      const resolved = resolveSegmentTap(blockEl, target, e.clientX, e.clientY);
+      if (!resolved) return;
+
+      cancelHold();
+      activePointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      const pointerType = e.pointerType;
+
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        activePointerId = null;
+        const now = performance.now();
+        holdTriggeredAtRef.current = now;
+        lastGestureAtRef.current = now;
+        lastTapRef.current = null;
+        window.getSelection()?.removeAllRanges();
+        if (pointerType === 'touch' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          try {
+            navigator.vibrate(12);
+          } catch {
+            // ignore unsupported haptics
+          }
+        }
+        onSelectVerse(resolved.bookId, resolved.chapter, resolved.verse);
+      }, HOLD_MS);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (timerId == null || e.pointerId !== activePointerId) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_TOLERANCE_PX) {
+        cancelHold();
+      }
+    };
+
+    const onPointerEnd = (e: PointerEvent) => {
+      if (e.pointerId === activePointerId) {
+        cancelHold();
+      }
+    };
+
+    ws.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerEnd, { passive: true });
+    window.addEventListener('pointercancel', onPointerEnd, { passive: true });
+    ws.addEventListener('scroll', cancelHold, { capture: true, passive: true });
+
+    return () => {
+      cancelHold();
+      ws.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
+      ws.removeEventListener('scroll', cancelHold, true);
+    };
+  }, [onSelectVerse]);
 
   // Dismiss floating notes/cards on outside tap/click
   useEffect(() => {
@@ -1622,44 +1737,119 @@ export function ScrollReader({
     if (handledScrollNonceRef.current === scrollNonce && restoredScrollKeyRef.current !== '') {
       return;
     }
-    handledScrollNonceRef.current = scrollNonce;
-    lastReportedChapterRef.current = { bookId: bookContent.book.id, chapter: chapterNumber };
 
     const chSel = `[data-scroll-chapter="${bookContent.book.id}:${chapterNumber}"]`;
     const chEl = el.querySelector(chSel) as HTMLElement | null;
+    if (!chEl) {
+      // Wait for target chapter DOM to mount before marking this scrollNonce handled
+      return;
+    }
 
-    if (targetVerse != null && targetVerse >= 1 && chEl) {
+    handledScrollNonceRef.current = scrollNonce;
+    lastReportedChapterRef.current = { bookId: bookContent.book.id, chapter: chapterNumber };
+
+    if (targetVerse != null && targetVerse >= 1) {
       const findTargetEl = () =>
         chEl.querySelector<HTMLElement>(
           `.scripture-seg[data-seg-ch="${chapterNumber}"][data-seg-v="${targetVerse}"]`,
         ) ?? chEl.querySelector<HTMLElement>(`[data-verse="${targetVerse}"]`);
-      const alignTarget = (node: HTMLElement) => {
-        const elRect = el.getBoundingClientRect();
-        const nodeRect = node.getBoundingClientRect();
-        const topOffset = Math.min(110, Math.round(el.clientHeight * 0.16));
-        const destTop = Math.max(0, nodeRect.top - elRect.top + el.scrollTop - topOffset);
-        el.scrollTo({ top: destTop, behavior: 'auto' });
+
+      const getFirstLineTop = (node: HTMLElement) => {
+        const rects = node.getClientRects();
+        return rects.length > 0 && rects[0] ? rects[0].top : node.getBoundingClientRect().top;
       };
+
+      // Force target chapter layout even when off-screen under content-visibility: auto
+      const prevContentVisibility = chEl.style.contentVisibility;
+      chEl.style.contentVisibility = 'visible';
+
+      const alignTarget = (node: HTMLElement): number => {
+        const elRect = el.getBoundingClientRect();
+        const targetOffsetY = Math.round(el.clientHeight / 3);
+        const nodeTop = getFirstLineTop(node);
+        const currentOffsetY = nodeTop - elRect.top;
+        const delta = currentOffsetY - targetOffsetY;
+        const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+        const destTop = Math.max(0, Math.min(maxScrollTop, el.scrollTop + delta));
+        if (Math.abs(destTop - el.scrollTop) > 0.5) {
+          el.scrollTop = destTop;
+        }
+        scrollAnchorRef.current = {
+          bookId: bookContent.book.id,
+          ch: chapterNumber,
+          v: targetVerse,
+          offsetY: targetOffsetY,
+        };
+        return Math.abs(getFirstLineTop(node) - elRect.top - targetOffsetY);
+      };
+
       const targetEl = findTargetEl();
       if (targetEl) {
         alignTarget(targetEl);
         restoredScrollKeyRef.current = chapterKey;
         checkInfiniteBounds(el);
-        let r2 = 0;
-        const r1 = requestAnimationFrame(() => {
-          r2 = requestAnimationFrame(() => {
-            const settled = findTargetEl();
-            if (settled) {
-              alignTarget(settled);
-            }
-            updateVisibleScrollSpan(el);
-          });
-        });
-        return () => {
-          cancelAnimationFrame(r1);
-          if (r2) cancelAnimationFrame(r2);
+
+        // Converge across layout shifts from content-visibility: auto chapters,
+        // async book prepends, and font loads; cancel immediately on user input.
+        let cancelled = false;
+        let rafId = 0;
+        let stableFrames = 0;
+        const startedAt = performance.now();
+        const MAX_SETTLE_MS = 450;
+
+        const stop = () => {
+          if (cancelled) return;
+          cancelled = true;
+          if (rafId) cancelAnimationFrame(rafId);
+          ro?.disconnect();
+          window.clearTimeout(timeoutId);
+          el.removeEventListener('wheel', stop);
+          el.removeEventListener('touchstart', stop);
+          el.removeEventListener('pointerdown', stop);
+          window.removeEventListener('keydown', stop);
+          chEl.style.contentVisibility = prevContentVisibility;
+          updateVisibleScrollSpan(el);
         };
+
+        const tick = () => {
+          if (cancelled) return;
+          const settled = findTargetEl();
+          if (settled) {
+            const err = alignTarget(settled);
+            if (err <= 1.5) {
+              stableFrames += 1;
+            } else {
+              stableFrames = 0;
+            }
+          }
+          if (stableFrames >= 4 || performance.now() - startedAt >= MAX_SETTLE_MS) {
+            rafId = 0;
+            return;
+          }
+          rafId = requestAnimationFrame(tick);
+        };
+
+        let ro: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== 'undefined') {
+          ro = new ResizeObserver(() => {
+            if (cancelled) return;
+            const settled = findTargetEl();
+            if (settled) alignTarget(settled);
+          });
+          if (el.firstElementChild) ro.observe(el.firstElementChild);
+          ro.observe(chEl);
+        }
+
+        el.addEventListener('wheel', stop, { passive: true, once: true });
+        el.addEventListener('touchstart', stop, { passive: true, once: true });
+        el.addEventListener('pointerdown', stop, { passive: true, once: true });
+        window.addEventListener('keydown', stop, { passive: true, once: true });
+
+        rafId = requestAnimationFrame(tick);
+        const timeoutId = window.setTimeout(stop, MAX_SETTLE_MS);
+        return stop;
       }
+      chEl.style.contentVisibility = prevContentVisibility;
     }
 
     if (chEl) {
@@ -2339,7 +2529,7 @@ export function ScrollReader({
     : false;
 
   return (
-    <div className="reader-workspace" onClick={handleWorkspaceClick}>
+    <div ref={workspaceRef} className="reader-workspace" onClick={handleWorkspaceClick}>
       {isPaginated ? (
         <div ref={pagStageRef} className="paginated-stage">
           <button
