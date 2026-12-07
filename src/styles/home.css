@@ -1,7 +1,6 @@
 /* ---------------- Home / Index Frontispiece ---------------- */
 
 .home-page {
-  --bsb-font: var(--bsb-reader-font);
   --bsb-home-scale: 1;
   --bsb-home-reading-scale: 1;
   --bsb-home-reading-line-height: 1.62;
@@ -12,7 +11,7 @@
   overflow-x: hidden;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
-  font-family: var(--bsb-reader-font);
+  font-family: var(--bsb-font);
   padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(40px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }

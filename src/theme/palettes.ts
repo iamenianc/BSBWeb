@@ -379,6 +379,9 @@ export const FONT_LIST: FontMeta[] = Object.values(FONTS);
 export const SERIF_FONTS: FontMeta[] = FONT_LIST.filter((f) => f.category === 'SERIF');
 export const SANS_FONTS: FontMeta[] = FONT_LIST.filter((f) => f.category === 'SANS');
 
+const UI_SERIF_FONT = '"BSB Source Serif 4", Georgia, serif';
+const UI_SANS_FONT = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
 export function applyPaletteToDocument(palette: BsbPalette, font: FontMeta): void {
   const scheme = palette.isDark ? 'dark' : 'light';
   const root = document.documentElement;
@@ -395,6 +398,7 @@ export function applyPaletteToDocument(palette: BsbPalette, font: FontMeta): voi
   root.style.setProperty('--bsb-accent-subtle', palette.accentSubtle);
   root.style.setProperty('--bsb-selection', palette.selectionBg);
   root.style.setProperty('--bsb-gold', palette.goldLeaf);
+  root.style.setProperty('--bsb-font', font.category === 'SANS' ? UI_SANS_FONT : UI_SERIF_FONT);
   root.style.setProperty('--bsb-reader-font', font.cssFamily);
 
   const meta = document.querySelector('meta[name="theme-color"]');
