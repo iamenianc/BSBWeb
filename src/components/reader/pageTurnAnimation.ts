@@ -282,180 +282,99 @@ function runTerminalTypingPageTurn({
   return { cancel: cleanup, fillBackFaces };
 }
 
-interface WordFadeBox {
-  col: 0 | 1;
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-  maskLeft: number;
-  maskRight: number;
-  maskTop: number;
-  maskBottom: number;
-  startMs: number;
-  endMs: number;
-}
-
-interface WordFadeLine {
-  col: 0 | 1;
-  top: number;
-  bottom: number;
-  startMs: number;
-  endMs: number;
-  words: WordFadeBox[];
-}
-
-function resolvePaperColor(vp: HTMLDivElement): string {
-  const rootVar = getComputedStyle(document.documentElement)
-    .getPropertyValue('--bsb-paper')
-    .trim();
-  if (rootVar) return rootVar;
-  const bg = getComputedStyle(vp).backgroundColor;
-  if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return bg;
-  return '#faf8f3';
-}
-
 /**
- * Extracts visible word bounding boxes inside `vp`, grouped into visual lines in reading order
- * (left column top-to-bottom, left-to-right, then right column).
+ * Extracts ONLY blocks currently intersecting `vp` (~1ms even on 150-chapter Psalms)
+ * into a positioned snapshot container matching the exact layout of the visible spread.
  */
-function collectVisibleWordLines(
+function extractVisibleSnapshot(
   vp: HTMLDivElement,
   flow: HTMLDivElement,
-  isTwoCol: boolean,
-): WordFadeLine[] {
-  const vpRect = vp.getBoundingClientRect();
+  colWidth: number,
+  colGap: number,
+): HTMLDivElement {
   const W = vp.clientWidth;
   const H = vp.clientHeight;
-  const halfW = Math.round(W / 2);
+  const cw = Math.max(120, colWidth);
+  const gap = Math.max(0, colGap);
+  const vpRect = vp.getBoundingClientRect();
+  const root = document.createElement('div');
+  root.className = 'paginated-turn-snapshot';
+  root.style.cssText = `width:${W}px;height:${H}px;font-size:${flow.style.fontSize};line-height:${flow.style.lineHeight};`;
 
-  const rawWords: Array<{
-    col: 0 | 1;
-    left: number;
-    right: number;
-    top: number;
-    bottom: number;
-    height: number;
-  }> = [];
+  for (let chNode = flow.firstElementChild; chNode; chNode = chNode.nextElementSibling) {
+    const secEl = chNode as HTMLElement;
+    const r = secEl.getBoundingClientRect();
+    if (r.right < vpRect.left - 4 || r.left > vpRect.right + 4) continue;
 
-  const range = document.createRange();
-  const walker = document.createTreeWalker(flow, NodeFilter.SHOW_TEXT);
-  const wordRe = /\S+/g;
+    if (secEl.classList.contains('bible-toc')) continue;
 
-  let node = walker.nextNode();
-  while (node) {
-    const text = node.nodeValue;
-    if (text && text.trim().length > 0) {
-      // Quick reject: skip text nodes wholly outside the viewport
-      range.selectNodeContents(node);
-      const nodeRect = range.getBoundingClientRect();
-      if (
-        nodeRect.width > 0.5 &&
-        nodeRect.height > 0.5 &&
-        nodeRect.right > vpRect.left + 0.5 &&
-        nodeRect.left < vpRect.right - 0.5 &&
-        nodeRect.bottom > vpRect.top + 0.5 &&
-        nodeRect.top < vpRect.bottom - 0.5
-      ) {
-        wordRe.lastIndex = 0;
-        let match = wordRe.exec(text);
-        while (match) {
-          range.setStart(node, match.index);
-          range.setEnd(node, match.index + match[0].length);
-          const rects = range.getClientRects();
-          for (let i = 0; i < rects.length; i++) {
-            const r = rects[i];
-            if (!r || r.width < 0.5 || r.height < 0.5) continue;
-            if (r.right <= vpRect.left + 0.5 || r.left >= vpRect.right - 0.5) continue;
-            if (r.bottom <= vpRect.top + 0.5 || r.top >= vpRect.bottom - 0.5) continue;
-            const left = Math.max(0, r.left - vpRect.left);
-            const right = Math.min(W, r.right - vpRect.left);
-            const top = Math.max(0, r.top - vpRect.top);
-            const bottom = Math.min(H, r.bottom - vpRect.top);
-            if (right - left < 0.5 || bottom - top < 0.5) continue;
-            const col: 0 | 1 = isTwoCol && left >= halfW - 4 ? 1 : 0;
-            rawWords.push({ col, left, right, top, bottom, height: bottom - top });
-          }
-          match = wordRe.exec(text);
+    if (!secEl.classList.contains('paginated-chapter-section')) {
+      const fr = secEl.getClientRects()[0] || r;
+      const w = document.createElement('div');
+      w.style.cssText = `position:absolute;left:${fr.left - vpRect.left}px;top:${fr.top - vpRect.top}px;width:${fr.width}px;height:${fr.height}px;`;
+      const clone = secEl.cloneNode(true) as HTMLElement;
+      clone.style.marginTop = '0';
+      clone.style.marginBottom = '0';
+      w.appendChild(clone);
+      root.appendChild(w);
+      continue;
+    }
+
+    const sb = secEl.querySelector('.scripture-blocks') as HTMLElement | null;
+    if (!sb) continue;
+
+    for (let bNode = sb.firstElementChild; bNode; bNode = bNode.nextElementSibling) {
+      const bEl = bNode as HTMLElement;
+      const rects = bEl.getClientRects();
+      let visible = false;
+      for (let ri = 0; ri < rects.length; ri++) {
+        const fr = rects[ri];
+        if (fr && fr.right >= vpRect.left - 2 && fr.left <= vpRect.right + 2) {
+          visible = true;
+          break;
         }
       }
-    }
-    node = walker.nextNode();
-  }
+      if (!visible) continue;
+      const first = rects[0];
+      if (!first) continue;
 
-  if (rawWords.length === 0) return [];
+      const bc = bEl.cloneNode(true) as HTMLElement;
+      bc.style.marginTop = '0';
+      bc.style.marginBottom = '0';
+      bc.style.marginLeft = '0';
 
-  // Group words into visual lines per column
-  const lines: WordFadeLine[] = [];
-  for (const w of rawWords) {
-    const tol = Math.max(6, w.height * 0.45);
-    let targetLine: WordFadeLine | undefined;
-    for (let i = 0; i < lines.length; i++) {
-      const ln = lines[i]!;
-      if (ln.col === w.col && Math.abs(ln.top - w.top) <= tol) {
-        targetLine = ln;
-        break;
+      const w = document.createElement('div');
+      w.className = sb.className;
+      if (rects.length === 1) {
+        w.style.cssText = `position:absolute;left:${first.left - vpRect.left}px;top:${first.top - vpRect.top}px;width:${first.width}px;padding:0;box-sizing:border-box;`;
+        w.appendChild(bc);
+      } else {
+        const colInnerW = Math.max(80, first.width);
+        const splitGap = Math.max(gap, cw + gap - colInnerW);
+        const totalW = rects.length * colInnerW + (rects.length - 1) * splitGap;
+        w.style.cssText = `position:absolute;left:${first.left - vpRect.left}px;top:0px;width:${totalW}px;height:${H}px;padding:0;column-width:${colInnerW}px;column-gap:${splitGap}px;column-count:${rects.length};column-fill:auto;box-sizing:border-box;`;
+        const spacer = document.createElement('div');
+        spacer.style.height = `${Math.max(0, first.top - vpRect.top)}px`;
+        w.append(spacer, bc);
       }
-    }
-    const wordBox: WordFadeBox = {
-      col: w.col,
-      left: w.left,
-      right: w.right,
-      top: w.top,
-      bottom: w.bottom,
-      maskLeft: w.left,
-      maskRight: w.right,
-      maskTop: w.top,
-      maskBottom: w.bottom,
-      startMs: 0,
-      endMs: 0,
-    };
-    if (targetLine) {
-      targetLine.top = Math.min(targetLine.top, w.top);
-      targetLine.bottom = Math.max(targetLine.bottom, w.bottom);
-      targetLine.words.push(wordBox);
-    } else {
-      lines.push({
-        col: w.col,
-        top: w.top,
-        bottom: w.bottom,
-        startMs: 0,
-        endMs: 0,
-        words: [wordBox],
-      });
+      root.appendChild(w);
     }
   }
-
-  lines.sort((a, b) => (a.col !== b.col ? a.col - b.col : a.top - b.top));
-
-  for (const ln of lines) {
-    ln.words.sort((a, b) => a.left - b.left);
-    const colLeft = isTwoCol && ln.col === 1 ? halfW : 0;
-    const colRight = isTwoCol && ln.col === 0 ? halfW : W;
-    for (let i = 0; i < ln.words.length; i++) {
-      const w = ln.words[i]!;
-      const prev = ln.words[i - 1];
-      const next = ln.words[i + 1];
-      const minLeft = prev ? (prev.right + w.left) / 2 : colLeft;
-      const maxRight = next ? (w.right + next.left) / 2 : colRight;
-      w.maskLeft = Math.max(minLeft, w.left - 2);
-      w.maskRight = Math.min(maxRight, w.right + 2);
-      w.maskTop = Math.max(0, w.top - 2);
-      w.maskBottom = Math.min(H, w.bottom + 2);
-    }
-  }
-
-  return lines;
+  return root;
 }
 
 /**
- * Smooth word-by-word fade-in reveal over the real rendered page using a single DPR-scaled
- * 2D canvas mask in the active theme's paper color. Works identically across all fonts and themes.
+ * Word-by-word back-to-foreground fade-in reveal.
+ * Clones the visible page onto `stage` (leaving React's DOM untouched), wraps each word in a
+ * GPU-animated inline-block token, and fades each word in from background to foreground
+ * (scale + opacity + soft focus) in left-to-right reading order.
  */
 function runWordFadePageTurn({
   viewport: vp,
   flow,
   stage,
+  colWidth,
+  colGap,
   isTwoCol,
   wordFadeSpeed = 70,
 }: BookPageTurnParams): BookPageTurnController | null {
@@ -469,22 +388,17 @@ function runWordFadePageTurn({
   stage.style.height = `${H}px`;
   stage.replaceChildren();
 
-  // Immediately mask the incoming page in the active paper color before React paints
+  // Immediately cover the incoming page in paper color before React commits the new page
   const initialVeil = document.createElement('div');
-  initialVeil.style.cssText = `position:absolute;inset:0;background:var(--bsb-paper);pointer-events:none;`;
+  initialVeil.className = 'word-fade-host';
   stage.appendChild(initialVeil);
 
-  let rafId: number | null = null;
   let timerId: number | null = null;
   let cancelled = false;
 
   const cleanup = () => {
     if (cancelled) return;
     cancelled = true;
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
     if (timerId !== null) {
       window.clearTimeout(timerId);
       timerId = null;
@@ -494,115 +408,123 @@ function runWordFadePageTurn({
 
   const fillBackFaces = () => {
     if (cancelled) return;
-    const lines = collectVisibleWordLines(vp, flow, isTwoCol);
-    if (lines.length === 0) {
+    const host = document.createElement('div');
+    host.className = 'word-fade-host';
+    const snapshot = extractVisibleSnapshot(vp, flow, colWidth, colGap);
+    host.appendChild(snapshot);
+
+    // Wrap every non-whitespace word in the cloned snapshot into a `.word-fade-token` span
+    const textNodes: Text[] = [];
+    const walker = document.createTreeWalker(snapshot, NodeFilter.SHOW_TEXT);
+    let n = walker.nextNode();
+    while (n) {
+      if (n.nodeValue && n.nodeValue.trim().length > 0) {
+        textNodes.push(n as Text);
+      }
+      n = walker.nextNode();
+    }
+
+    const tokenSpans: HTMLSpanElement[] = [];
+    for (const tn of textNodes) {
+      const value = tn.nodeValue;
+      if (!value) continue;
+      const parts = value.split(/(\s+)/);
+      if (parts.length === 0) continue;
+      const frag = document.createDocumentFragment();
+      for (const part of parts) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) {
+          frag.appendChild(document.createTextNode(part));
+        } else {
+          const span = document.createElement('span');
+          span.textContent = part;
+          // Keep hidden until measured as visible on this spread
+          span.style.display = 'inline-block';
+          span.style.opacity = '0';
+          frag.appendChild(span);
+          tokenSpans.push(span);
+        }
+      }
+      tn.parentNode?.replaceChild(frag, tn);
+    }
+
+    if (tokenSpans.length === 0) {
       cleanup();
       return;
     }
+
+    // Mount so we can measure visible token coordinates in exact reading order
+    stage.replaceChildren(host);
+    const hostRect = host.getBoundingClientRect();
+    const halfW = Math.round(W / 2);
+
+    interface MeasuredToken {
+      el: HTMLSpanElement;
+      col: 0 | 1;
+      left: number;
+      top: number;
+      height: number;
+    }
+
+    const visibleTokens: MeasuredToken[] = [];
+    for (const el of tokenSpans) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 0.5 || r.height < 0.5) continue;
+      if (
+        r.right <= hostRect.left + 0.5 ||
+        r.left >= hostRect.right - 0.5 ||
+        r.bottom <= hostRect.top + 0.5 ||
+        r.top >= hostRect.bottom - 0.5
+      ) {
+        continue;
+      }
+      const left = r.left - hostRect.left;
+      const top = r.top - hostRect.top;
+      const col: 0 | 1 = isTwoCol && left >= halfW - 4 ? 1 : 0;
+      visibleTokens.push({ el, col, left, top, height: r.height });
+    }
+
+    if (visibleTokens.length === 0) {
+      cleanup();
+      return;
+    }
+
+    // Group into visual lines per column and sort in reading order (col 0 top->bottom left->right, then col 1)
+    const lines: Array<{ col: 0 | 1; top: number; tokens: MeasuredToken[] }> = [];
+    for (const tk of visibleTokens) {
+      const tol = Math.max(6, tk.height * 0.45);
+      let line = lines.find((ln) => ln.col === tk.col && Math.abs(ln.top - tk.top) <= tol);
+      if (!line) {
+        line = { col: tk.col, top: tk.top, tokens: [] };
+        lines.push(line);
+      } else {
+        line.top = Math.min(line.top, tk.top);
+      }
+      line.tokens.push(tk);
+    }
+
+    lines.sort((a, b) => (a.col !== b.col ? a.col - b.col : a.top - b.top));
 
     const clampedSpeed = Math.max(1, Math.min(100, wordFadeSpeed));
     const slowness = (100 - clampedSpeed) / 99;
-    const staggerMs = 4 * Math.pow(25, slowness);
-    const fadeMs = Math.round(130 + slowness * 210);
+    const staggerMs = 6 * Math.pow(25, slowness); // 6ms at 100%, ~16ms at 70%, 150ms at 1%
+    const fadeMs = Math.round(180 + slowness * 200); // 180ms at 100%, ~240ms at 70%, 380ms at 1%
 
     let wordIdx = 0;
-    let totalDurationMs = 0;
     for (const ln of lines) {
-      ln.startMs = wordIdx * staggerMs;
-      for (const w of ln.words) {
-        w.startMs = wordIdx * staggerMs;
-        w.endMs = w.startMs + fadeMs;
-        totalDurationMs = Math.max(totalDurationMs, w.endMs);
+      ln.tokens.sort((a, b) => a.left - b.left);
+      for (const tk of ln.tokens) {
+        tk.el.className = 'word-fade-token';
+        tk.el.style.display = '';
+        tk.el.style.opacity = '';
+        tk.el.style.animationDuration = `${fadeMs}ms`;
+        tk.el.style.animationDelay = `${Math.round(wordIdx * staggerMs)}ms`;
         wordIdx += 1;
       }
-      ln.endMs = ln.words[ln.words.length - 1]?.endMs ?? ln.startMs;
     }
 
-    const col0Lines = lines.filter((ln) => ln.col === 0);
-    const col1Lines = isTwoCol ? lines.filter((ln) => ln.col === 1) : [];
-    const halfW = Math.round(W / 2);
-    const paperColor = resolvePaperColor(vp);
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(W * dpr));
-    canvas.height = Math.max(1, Math.round(H * dpr));
-    canvas.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none;`;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      cleanup();
-      return;
-    }
-    ctx.scale(dpr, dpr);
-
-    // Paint initial solid frame before removing the veil so there is zero flicker
-    ctx.fillStyle = paperColor;
-    ctx.fillRect(0, 0, W, H);
-    stage.replaceChildren(canvas);
-
-    const drawColumn = (colLines: WordFadeLine[], colLeft: number, colWidthPx: number, elapsed: number) => {
-      if (colLines.length === 0) return;
-      const firstLine = colLines[0]!;
-      if (elapsed <= firstLine.startMs) {
-        ctx.globalAlpha = 1;
-        ctx.fillRect(colLeft, 0, colWidthPx, H);
-        return;
-      }
-
-      for (let i = 0; i < colLines.length; i++) {
-        const ln = colLines[i]!;
-        if (elapsed >= ln.endMs) continue;
-        if (elapsed <= ln.startMs) {
-          const y = Math.max(0, Math.floor(ln.top - 2));
-          ctx.globalAlpha = 1;
-          ctx.fillRect(colLeft, y, colWidthPx, Math.max(0, H - y));
-          break;
-        }
-        // Active line: fade each word individually
-        for (let wi = 0; wi < ln.words.length; wi++) {
-          const w = ln.words[wi]!;
-          if (elapsed >= w.endMs) continue;
-          const alpha =
-            elapsed <= w.startMs
-              ? 1
-              : 1 - smoothstep((elapsed - w.startMs) / Math.max(1, fadeMs));
-          if (alpha <= 0.004) continue;
-          ctx.globalAlpha = alpha;
-          ctx.fillRect(
-            w.maskLeft,
-            w.maskTop,
-            Math.max(0, w.maskRight - w.maskLeft),
-            Math.max(0, w.maskBottom - w.maskTop),
-          );
-        }
-      }
-    };
-
-    const startTime = performance.now();
-    const tick = (now: number) => {
-      if (cancelled) return;
-      const elapsed = now - startTime;
-      if (elapsed >= totalDurationMs) {
-        cleanup();
-        return;
-      }
-
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = paperColor;
-
-      if (isTwoCol) {
-        drawColumn(col0Lines, 0, halfW, elapsed);
-        drawColumn(col1Lines, halfW, W - halfW, elapsed);
-      } else {
-        drawColumn(col0Lines, 0, W, elapsed);
-      }
-      ctx.globalAlpha = 1;
-
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    timerId = window.setTimeout(cleanup, totalDurationMs + 300);
+    const totalDurationMs = Math.round((Math.max(1, wordIdx) - 1) * staggerMs) + fadeMs;
+    timerId = window.setTimeout(cleanup, totalDurationMs + 80);
   };
 
   return { cancel: cleanup, fillBackFaces };
@@ -635,79 +557,7 @@ export function runBookPageTurnAnimation(
   const H = vp.clientHeight;
   if (W <= 0 || H <= 0) return null;
 
-  const cw = Math.max(120, colWidth);
-  const gap = Math.max(0, colGap);
-
-  // Extract ONLY blocks currently intersecting vpRect (~1ms even on 150-chapter Psalms)
-  const extractVisibleSnapshot = (): HTMLDivElement => {
-    const vpRect = vp.getBoundingClientRect();
-    const root = document.createElement('div');
-    root.className = 'paginated-turn-snapshot';
-    root.style.cssText = `width:${W}px;height:${H}px;font-size:${flow.style.fontSize};line-height:${flow.style.lineHeight};`;
-
-    for (let chNode = flow.firstElementChild; chNode; chNode = chNode.nextElementSibling) {
-      const secEl = chNode as HTMLElement;
-      const r = secEl.getBoundingClientRect();
-      if (r.right < vpRect.left - 4 || r.left > vpRect.right + 4) continue;
-
-      if (secEl.classList.contains('bible-toc')) continue;
-
-      if (!secEl.classList.contains('paginated-chapter-section')) {
-        const fr = secEl.getClientRects()[0] || r;
-        const w = document.createElement('div');
-        w.style.cssText = `position:absolute;left:${fr.left - vpRect.left}px;top:${fr.top - vpRect.top}px;width:${fr.width}px;height:${fr.height}px;`;
-        const clone = secEl.cloneNode(true) as HTMLElement;
-        clone.style.marginTop = '0';
-        clone.style.marginBottom = '0';
-        w.appendChild(clone);
-        root.appendChild(w);
-        continue;
-      }
-
-      const sb = secEl.querySelector('.scripture-blocks') as HTMLElement | null;
-      if (!sb) continue;
-
-      for (let bNode = sb.firstElementChild; bNode; bNode = bNode.nextElementSibling) {
-        const bEl = bNode as HTMLElement;
-        const rects = bEl.getClientRects();
-        let visible = false;
-        for (let ri = 0; ri < rects.length; ri++) {
-          const fr = rects[ri];
-          if (fr && fr.right >= vpRect.left - 2 && fr.left <= vpRect.right + 2) {
-            visible = true;
-            break;
-          }
-        }
-        if (!visible) continue;
-        const first = rects[0];
-        if (!first) continue;
-
-        const bc = bEl.cloneNode(true) as HTMLElement;
-        bc.style.marginTop = '0';
-        bc.style.marginBottom = '0';
-        bc.style.marginLeft = '0';
-
-        const w = document.createElement('div');
-        w.className = sb.className;
-        if (rects.length === 1) {
-          w.style.cssText = `position:absolute;left:${first.left - vpRect.left}px;top:${first.top - vpRect.top}px;width:${first.width}px;padding:0;box-sizing:border-box;`;
-          w.appendChild(bc);
-        } else {
-          const colInnerW = Math.max(80, first.width);
-          const splitGap = Math.max(gap, cw + gap - colInnerW);
-          const totalW = rects.length * colInnerW + (rects.length - 1) * splitGap;
-          w.style.cssText = `position:absolute;left:${first.left - vpRect.left}px;top:0px;width:${totalW}px;height:${H}px;padding:0;column-width:${colInnerW}px;column-gap:${splitGap}px;column-count:${rects.length};column-fill:auto;box-sizing:border-box;`;
-          const spacer = document.createElement('div');
-          spacer.style.height = `${Math.max(0, first.top - vpRect.top)}px`;
-          w.append(spacer, bc);
-        }
-        root.appendChild(w);
-      }
-    }
-    return root;
-  };
-
-  const oldSnapshot = extractVisibleSnapshot();
+  const oldSnapshot = extractVisibleSnapshot(vp, flow, colWidth, colGap);
 
   stage.style.left = `${vp.offsetLeft}px`;
   stage.style.top = `${vp.offsetTop}px`;
@@ -858,7 +708,7 @@ export function runBookPageTurnAnimation(
     // After React commits pageIndex=next in useLayoutEffect (before first paint), fill back faces with NEW page
     fillBackFaces = () => {
       if (cancelled) return;
-      const newSnapshot = extractVisibleSnapshot();
+      const newSnapshot = extractVisibleSnapshot(vp, flow, colWidth, colGap);
       for (let i = 0; i < STRIP_COUNT; i++) {
         const bh = backHosts[i];
         if (!bh) continue;
@@ -1017,7 +867,7 @@ export function runBookPageTurnAnimation(
     if (dir < 0) {
       fillBackFaces = () => {
         if (cancelled) return;
-        const newSnapshot = extractVisibleSnapshot();
+        const newSnapshot = extractVisibleSnapshot(vp, flow, colWidth, colGap);
         for (let i = 0; i < STRIP_COUNT; i++) {
           frontHosts[i]?.replaceChildren(newSnapshot.cloneNode(true));
         }
