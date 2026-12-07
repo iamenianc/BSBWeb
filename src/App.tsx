@@ -460,6 +460,11 @@ export function App() {
                 onPersistPosition={nav.handlePersistPosition}
                 onPageTurnAnimation={handlePageTurnAnimation}
                 onStepFontSize={handleStepFontSize}
+                onOpenBooks={() => {
+                  setPickerInitialBookId(null);
+                  setPickerOpen(true);
+                }}
+                onOpenSettings={() => setSettingsOpen(true)}
               />
             )}
           </>

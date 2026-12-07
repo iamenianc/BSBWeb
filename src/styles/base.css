@@ -94,6 +94,14 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+@media (display-mode: standalone), (max-width: 640px) {
+  html,
+  body,
+  #root {
+    background-color: var(--bsb-paper);
+  }
+}
+
 /* ---------------- Shell & Three.js Stage ---------------- */
 
 .app-shell {

@@ -751,17 +751,13 @@ export function usePaginatedReader({
     };
   }, [navRef, goNextPage, goPrevPage]);
 
-  // Paginated wheel/swipe/pinch gestures (attach non-passive touchmove ONLY during active 2-finger pinch)
+  // Paginated wheel and single-finger swipe gestures (2-finger pinch is handled by usePinchMenuGesture)
   useEffect(() => {
     if (!isPaginated) return;
     const el = pagStageRef.current;
     if (!el) return;
 
-    let pinchStartDist: number | null = null;
-    let pinchStartFont = fontSizeRef.current;
-    let lastPinchFont = fontSizeRef.current;
-    let lastPinchAppliedAt = 0;
-    let pinchMoveAttached = false;
+    let hadMultiTouch = false;
     let swipeStart: { x: number; y: number; t: number } | null = null;
 
     const onWheel = (e: WheelEvent) => {
@@ -781,46 +777,12 @@ export function usePaginatedReader({
       else goPrevPage();
     };
 
-    const onPinchTouchMove = (e: TouchEvent) => {
-      const t0 = e.touches[0];
-      const t1 = e.touches[1];
-      if (e.touches.length === 2 && pinchStartDist != null && t0 && t1) {
-        e.preventDefault();
-        const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
-        const ratio = dist / Math.max(10, pinchStartDist);
-        const nextFont = Math.max(11, Math.min(38, Math.round(pinchStartFont * ratio)));
-        const now = performance.now();
-        if (nextFont !== lastPinchFont && now - lastPinchAppliedAt >= 90) {
-          lastPinchFont = nextFont;
-          lastPinchAppliedAt = now;
-          onStepFontSize(nextFont, true);
-        }
-      }
-    };
-
-    const detachPinchMove = () => {
-      if (pinchMoveAttached) {
-        el.removeEventListener('touchmove', onPinchTouchMove);
-        pinchMoveAttached = false;
-      }
-    };
-
     const onTouchStart = (e: TouchEvent) => {
       const t0 = e.touches[0];
-      const t1 = e.touches[1];
-      if (e.touches.length === 2 && t0 && t1) {
-        pinchStartDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
-        pinchStartFont = fontSizeRef.current;
-        lastPinchFont = pinchStartFont;
-        lastPinchAppliedAt = 0;
+      if (e.touches.length >= 2) {
+        hadMultiTouch = true;
         swipeStart = null;
-        if (!pinchMoveAttached) {
-          el.addEventListener('touchmove', onPinchTouchMove, { passive: false });
-          pinchMoveAttached = true;
-        }
-      } else if (e.touches.length === 1 && t0) {
-        pinchStartDist = null;
-        detachPinchMove();
+      } else if (e.touches.length === 1 && !hadMultiTouch && t0) {
         swipeStart = {
           x: t0.clientX,
           y: t0.clientY,
@@ -830,18 +792,13 @@ export function usePaginatedReader({
     };
 
     const onTouchEnd = (e: TouchEvent) => {
-      if (e.touches.length < 2) {
-        if (pinchStartDist != null && lastPinchFont !== pinchStartFont) {
-          lastGestureAtRef.current = performance.now();
-          onStepFontSize(lastPinchFont, false);
-        }
-        pinchStartDist = null;
-        detachPinchMove();
-      }
-      if (e.touches.length === 0 && swipeStart) {
-        const t = e.changedTouches[0];
+      if (e.touches.length === 0) {
+        const wasMultiTouch = hadMultiTouch;
+        hadMultiTouch = false;
         const prev = swipeStart;
         swipeStart = null;
+        if (wasMultiTouch || !prev) return;
+        const t = e.changedTouches[0];
         if (!t) return;
         const dx = t.clientX - prev.x;
         const dy = t.clientY - prev.y;
@@ -861,7 +818,6 @@ export function usePaginatedReader({
     el.addEventListener('touchend', onTouchEnd, { passive: true });
     el.addEventListener('touchcancel', onTouchEnd, { passive: true });
     return () => {
-      detachPinchMove();
       el.removeEventListener('wheel', onWheel);
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchend', onTouchEnd);

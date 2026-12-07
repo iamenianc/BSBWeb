@@ -18,7 +18,7 @@ function buildPreHydrationThemeScript(): string {
   }
   const serializedMap = JSON.stringify(map);
   const storageKey = JSON.stringify(ARCHIVE_STORAGE_KEY);
-  return `<script>(function(){try{var raw=localStorage.getItem(${storageKey});if(!raw)return;var s=JSON.parse(raw).settings||{};var darkSys=window.matchMedia('(prefers-color-scheme: dark)').matches;var theme=s.followSystemTheme?(darkSys?s.preferredDarkTheme:s.preferredLightTheme):s.theme;var map=${serializedMap};var entry=map[theme];if(entry){var r=document.documentElement;r.style.colorScheme=entry[4];r.style.setProperty('--bsb-desk',entry[0]);r.style.setProperty('--bsb-paper',entry[1]);r.style.setProperty('--bsb-ink',entry[2]);r.style.setProperty('--bsb-surface',entry[3]);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',entry[1]);}}catch(_){}})();</script>`;
+  return `<script>(function(){try{var raw=localStorage.getItem(${storageKey});if(!raw)return;var s=JSON.parse(raw).settings||{};var darkSys=window.matchMedia('(prefers-color-scheme: dark)').matches;var theme=s.followSystemTheme?(darkSys?s.preferredDarkTheme:s.preferredLightTheme):s.theme;var map=${serializedMap};var entry=map[theme];if(entry){var r=document.documentElement;r.style.colorScheme=entry[4];r.style.setProperty('--bsb-desk',entry[0]);r.style.setProperty('--bsb-paper',entry[1]);r.style.setProperty('--bsb-ink',entry[2]);r.style.setProperty('--bsb-surface',entry[3]);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',entry[1]);var c=document.querySelector('meta[name="color-scheme"]');if(c)c.setAttribute('content',entry[4]);}}catch(_){}})();</script>`;
 }
 
 function bsbPreHydrationThemePlugin(): Plugin {

@@ -380,8 +380,9 @@ export const SERIF_FONTS: FontMeta[] = FONT_LIST.filter((f) => f.category === 'S
 export const SANS_FONTS: FontMeta[] = FONT_LIST.filter((f) => f.category === 'SANS');
 
 export function applyPaletteToDocument(palette: BsbPalette, font: FontMeta): void {
+  const scheme = palette.isDark ? 'dark' : 'light';
   const root = document.documentElement;
-  root.style.colorScheme = palette.isDark ? 'dark' : 'light';
+  root.style.colorScheme = scheme;
   root.style.setProperty('--bsb-paper', palette.paper);
   root.style.setProperty('--bsb-desk', palette.desk);
   root.style.setProperty('--bsb-surface', palette.surface);
@@ -398,4 +399,6 @@ export function applyPaletteToDocument(palette: BsbPalette, font: FontMeta): voi
 
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', palette.paper);
+  const schemeMeta = document.querySelector('meta[name="color-scheme"]');
+  if (schemeMeta) schemeMeta.setAttribute('content', scheme);
 }

@@ -24,6 +24,7 @@ import { IconChevronLeft, IconChevronRight } from './Icons';
 import { BibleFrontMatterToc } from './reader/BibleFrontMatterToc';
 import { ReaderBottomDock } from './reader/ReaderBottomDock';
 import { useChapterScrubber } from './reader/useChapterScrubber';
+import { usePinchMenuGesture } from './reader/usePinchMenuGesture';
 import { ReferenceSheet } from './reader/ReferenceSheet';
 import { SectionSummaryBar } from './reader/SectionSummaryBar';
 import { SelectionToolbar } from './reader/SelectionToolbar';
@@ -114,6 +115,8 @@ interface ScrollReaderProps {
   onPersistPosition: (pageIndex: number, scrollRatio: number) => void;
   onPageTurnAnimation: (dir: 1 | -1) => void;
   onStepFontSize: (nextSize: number, silent?: boolean) => void;
+  onOpenBooks: () => void;
+  onOpenSettings: () => void;
 }
 
 const EMPTY_HIGHLIGHTS: HighlightItem[] = [];
@@ -167,9 +170,12 @@ export function ScrollReader({
   onPersistPosition,
   onPageTurnAnimation,
   onStepFontSize,
+  onOpenBooks,
+  onOpenSettings,
 }: ScrollReaderProps) {
   const isPaginated = settings.readingMode === 'PAGINATED';
   const { isPhonePortrait, isPhoneLandscape } = useViewportFlags();
+  const isPhone = isPhonePortrait || isPhoneLandscape;
   const effectiveLoadedBooks = useMemo(
     () => (loadedBooks.length > 0 ? loadedBooks : [bookContent]),
     [loadedBooks, bookContent],
@@ -178,6 +184,14 @@ export function ScrollReader({
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const sheetAnimRef = useRef<Animation | null>(null);
   const lastGestureAtRef = useRef<number>(0);
+
+  usePinchMenuGesture({
+    targetRef: workspaceRef,
+    enabled: isPhone,
+    lastGestureAtRef,
+    onOpenBooks,
+    onOpenDisplay: onOpenSettings,
+  });
   const lastTapRef = useRef<TapRecord | null>(null);
   const dismissedFloatingAtRef = useRef<number>(0);
   const pendingOpenNoteRef = useRef(false);
