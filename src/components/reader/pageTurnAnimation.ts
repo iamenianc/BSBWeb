@@ -1,3 +1,5 @@
+export type PageTurnAnimationVariant = 'BOOK' | 'TERMINAL';
+
 export interface BookPageTurnParams {
   dir: 1 | -1;
   viewport: HTMLDivElement;
@@ -6,6 +8,7 @@ export interface BookPageTurnParams {
   colWidth: number;
   colGap: number;
   isTwoCol: boolean;
+  variant?: PageTurnAnimationVariant;
 }
 
 export interface BookPageTurnController {
@@ -21,19 +24,276 @@ function smoothstep(t: number): number {
   return c * c * (3 - 2 * c);
 }
 
+interface TerminalLineBox {
+  col: 0 | 1;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
 /**
- * Runs the 14-strip curved paper page-turn animation on `stage` using the Web Animations API.
- * Returns a controller to cancel the animation and (when needed) populate back-faces after React commits the new page.
+ * Extracts visual text line boxes currently visible inside `vp` in natural reading order
+ * (left column top-to-bottom, then right column top-to-bottom).
  */
-export function runBookPageTurnAnimation({
-  dir,
+function collectVisibleTextLines(
+  vp: HTMLDivElement,
+  flow: HTMLDivElement,
+  isTwoCol: boolean,
+): TerminalLineBox[] {
+  const vpRect = vp.getBoundingClientRect();
+  const W = vp.clientWidth;
+  const H = vp.clientHeight;
+  const halfW = Math.round(W / 2);
+
+  const lines: TerminalLineBox[] = [];
+  const range = document.createRange();
+  const walker = document.createTreeWalker(flow, NodeFilter.SHOW_TEXT);
+
+  let node = walker.nextNode();
+  while (node) {
+    const text = node.nodeValue;
+    if (text && text.trim().length > 0) {
+      range.selectNodeContents(node);
+      const rects = range.getClientRects();
+      for (let i = 0; i < rects.length; i++) {
+        const r = rects[i];
+        if (!r || r.width < 1 || r.height < 1) continue;
+        if (r.right <= vpRect.left + 1 || r.left >= vpRect.right - 1) continue;
+        if (r.bottom <= vpRect.top + 1 || r.top >= vpRect.bottom - 1) continue;
+
+        const left = Math.max(0, r.left - vpRect.left);
+        const right = Math.min(W, r.right - vpRect.left);
+        const top = Math.max(0, r.top - vpRect.top);
+        const bottom = Math.min(H, r.bottom - vpRect.top);
+        const width = right - left;
+        const height = bottom - top;
+        if (width < 1 || height < 1) continue;
+
+        const col: 0 | 1 = isTwoCol && left >= halfW - 4 ? 1 : 0;
+        const tol = Math.max(6, height * 0.45);
+        const existing = lines.find(
+          (ln) => ln.col === col && Math.abs(ln.top - top) <= tol,
+        );
+        if (existing) {
+          existing.left = Math.min(existing.left, left);
+          existing.right = Math.max(existing.right, right);
+          existing.top = Math.min(existing.top, top);
+          existing.bottom = Math.max(existing.bottom, bottom);
+          existing.width = existing.right - existing.left;
+          existing.height = existing.bottom - existing.top;
+        } else {
+          lines.push({ col, left, right, top, bottom, width, height });
+        }
+      }
+    }
+    node = walker.nextNode();
+  }
+
+  lines.sort((a, b) => (a.col !== b.col ? a.col - b.col : a.top - b.top));
+  return lines;
+}
+
+/**
+ * Sequential left-to-right, line-by-line CRT terminal typing reveal for Terminal Phosphor + Terminal Mono.
+ * Uses stark-black curtains and a phosphor-green block cursor over the real rendered page so
+ * React DOM, highlights, and selections stay untouched at 60fps.
+ */
+function runTerminalTypingPageTurn({
   viewport: vp,
   flow,
   stage,
-  colWidth,
-  colGap,
   isTwoCol,
 }: BookPageTurnParams): BookPageTurnController | null {
+  const W = vp.clientWidth;
+  const H = vp.clientHeight;
+  if (W <= 0 || H <= 0) return null;
+
+  stage.style.left = `${vp.offsetLeft}px`;
+  stage.style.top = `${vp.offsetTop}px`;
+  stage.style.width = `${W}px`;
+  stage.style.height = `${H}px`;
+  stage.replaceChildren();
+
+  const halfW = Math.round(W / 2);
+
+  // Immediately mask the stage in stark paper black before React paints the new page
+  const belowShield = document.createElement('div');
+  belowShield.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;background:var(--bsb-paper);pointer-events:none;`;
+
+  const col1Shield = document.createElement('div');
+  col1Shield.style.cssText = `position:absolute;left:${halfW}px;top:0;width:${W - halfW}px;height:${H}px;background:var(--bsb-paper);pointer-events:none;display:${isTwoCol ? 'block' : 'none'};`;
+
+  const activeCurtain = document.createElement('div');
+  activeCurtain.style.cssText =
+    'position:absolute;left:0;top:0;width:0;height:0;background:var(--bsb-paper);pointer-events:none;display:none;';
+
+  const cursor = document.createElement('div');
+  cursor.style.cssText =
+    'position:absolute;left:0;top:0;width:9px;height:18px;background:var(--bsb-ink);box-shadow:0 0 8px var(--bsb-ink);pointer-events:none;display:none;';
+
+  stage.append(belowShield, col1Shield, activeCurtain, cursor);
+
+  let rafId: number | null = null;
+  let timerId: number | null = null;
+  let cancelled = false;
+
+  const cleanup = () => {
+    if (cancelled) return;
+    cancelled = true;
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+    stage.replaceChildren();
+  };
+
+  const fillBackFaces = () => {
+    if (cancelled) return;
+    const lines = collectVisibleTextLines(vp, flow, isTwoCol);
+    if (lines.length === 0) {
+      cleanup();
+      return;
+    }
+
+    const fontSizePx = Math.max(12, parseFloat(flow.style.fontSize) || 19);
+    const charStepPx = Math.max(6, fontSizePx * 0.6);
+
+    // Weight each line's typing duration by its width plus a small carriage-return beat
+    const totalWeight = lines.reduce((sum, ln) => sum + Math.max(24, ln.width) + 18, 0);
+    const totalTypingMs = Math.max(520, Math.min(960, lines.length * 42));
+    const cursorHoldMs = 95;
+
+    const schedule: Array<{
+      line: TerminalLineBox;
+      startMs: number;
+      endMs: number;
+      steps: number;
+    }> = [];
+    let accMs = 0;
+    for (const ln of lines) {
+      const weight = Math.max(24, ln.width) + 18;
+      const dur = (weight / totalWeight) * totalTypingMs;
+      const steps = Math.max(4, Math.round(ln.width / charStepPx));
+      schedule.push({ line: ln, startMs: accMs, endMs: accMs + dur, steps });
+      accMs += dur;
+    }
+
+    const startTime = performance.now();
+    activeCurtain.style.display = 'block';
+    cursor.style.display = 'block';
+
+    const tick = (now: number) => {
+      if (cancelled) return;
+      const elapsed = now - startTime;
+
+      if (elapsed >= totalTypingMs) {
+        activeCurtain.style.display = 'none';
+        belowShield.style.display = 'none';
+        col1Shield.style.display = 'none';
+        const last = schedule[schedule.length - 1]?.line;
+        if (last) {
+          const cursorW = Math.max(7, Math.round(last.height * 0.45));
+          const cursorH = Math.max(12, Math.round(last.height * 0.84));
+          cursor.style.left = `${Math.min(W - cursorW, Math.round(last.right + 1))}px`;
+          cursor.style.top = `${Math.round(last.top + (last.height - cursorH) / 2)}px`;
+          cursor.style.width = `${cursorW}px`;
+          cursor.style.height = `${cursorH}px`;
+        }
+        if (elapsed >= totalTypingMs + cursorHoldMs) {
+          cleanup();
+          return;
+        }
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      // Find the currently typing line
+      let seg = schedule[schedule.length - 1]!;
+      for (let i = 0; i < schedule.length; i++) {
+        const s = schedule[i]!;
+        if (elapsed < s.endMs) {
+          seg = s;
+          break;
+        }
+      }
+
+      const ln = seg.line;
+      const rawP = Math.max(0, Math.min(1, (elapsed - seg.startMs) / Math.max(1, seg.endMs - seg.startMs)));
+      // Quantize progress to discrete monospace character steps for an authentic manual typing cadence
+      const steppedP = Math.min(1, Math.floor(rawP * seg.steps + 0.35) / seg.steps);
+      const cursorX = ln.left + ln.width * steppedP;
+
+      const colLeft = isTwoCol && ln.col === 1 ? halfW : 0;
+      const colRight = isTwoCol && ln.col === 0 ? halfW : W;
+      const colW = colRight - colLeft;
+
+      if (isTwoCol) {
+        col1Shield.style.display = ln.col === 0 ? 'block' : 'none';
+      }
+
+      // Curtain hides everything to the right of the cursor on the active line
+      const lineTop = Math.max(0, Math.floor(ln.top - 2));
+      const lineBottom = Math.min(H, Math.ceil(ln.bottom + 2));
+      const curtainLeft = Math.floor(cursorX);
+      const curtainW = Math.max(0, colRight - curtainLeft);
+      activeCurtain.style.left = `${curtainLeft}px`;
+      activeCurtain.style.top = `${lineTop}px`;
+      activeCurtain.style.width = `${curtainW}px`;
+      activeCurtain.style.height = `${Math.max(0, lineBottom - lineTop)}px`;
+
+      // Below-shield hides everything beneath the active line in the current column
+      const belowTop = Math.min(H, Math.ceil(ln.bottom + 1));
+      belowShield.style.display = belowTop < H ? 'block' : 'none';
+      belowShield.style.left = `${colLeft}px`;
+      belowShield.style.top = `${belowTop}px`;
+      belowShield.style.width = `${colW}px`;
+      belowShield.style.height = `${Math.max(0, H - belowTop)}px`;
+
+      // Phosphor block cursor at the exact typing edge
+      const cursorW = Math.max(7, Math.round(ln.height * 0.45));
+      const cursorH = Math.max(12, Math.round(ln.height * 0.84));
+      cursor.style.left = `${Math.min(colRight - cursorW, Math.round(cursorX))}px`;
+      cursor.style.top = `${Math.round(ln.top + (ln.height - cursorH) / 2)}px`;
+      cursor.style.width = `${cursorW}px`;
+      cursor.style.height = `${cursorH}px`;
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    timerId = window.setTimeout(cleanup, totalTypingMs + cursorHoldMs + 180);
+  };
+
+  return { cancel: cleanup, fillBackFaces };
+}
+
+/**
+ * Runs the 14-strip curved paper page-turn animation (or CRT terminal typing reveal)
+ * on `stage`. Returns a controller to cancel the animation and (when needed) populate
+ * back-faces or start the reveal after React commits the new page.
+ */
+export function runBookPageTurnAnimation(
+  params: BookPageTurnParams,
+): BookPageTurnController | null {
+  if (params.variant === 'TERMINAL') {
+    return runTerminalTypingPageTurn(params);
+  }
+  const {
+    dir,
+    viewport: vp,
+    flow,
+    stage,
+    colWidth,
+    colGap,
+    isTwoCol,
+  } = params;
   const W = vp.clientWidth;
   const H = vp.clientHeight;
   if (W <= 0 || H <= 0) return null;

@@ -28,6 +28,7 @@ interface UsePaginatedReaderOptions {
   hasPrevBook: boolean;
   hasNextBook: boolean;
   settings: ReaderSettings;
+  isTerminalTyping: boolean;
   notesCount: number;
   collapsedNotes: Set<string>;
   isPhonePortrait: boolean;
@@ -60,6 +61,7 @@ export function usePaginatedReader({
   hasPrevBook,
   hasNextBook,
   settings,
+  isTerminalTyping,
   notesCount,
   collapsedNotes,
   isPhonePortrait,
@@ -546,6 +548,7 @@ export function usePaginatedReader({
         colWidth,
         colGap,
         isTwoCol,
+        variant: isTerminalTyping ? 'TERMINAL' : 'BOOK',
       });
       if (!controller) return;
       const cleanup = () => {
@@ -558,7 +561,7 @@ export function usePaginatedReader({
       cancelBookTurnRef.current = cleanup;
       pendingBackFillRef.current = controller.fillBackFaces;
     },
-    [colGap, colWidth, isTwoCol, settings.pageTurnAnimations],
+    [colGap, colWidth, isTwoCol, isTerminalTyping, settings.pageTurnAnimations],
   );
 
   useLayoutEffect(() => {
@@ -684,7 +687,7 @@ export function usePaginatedReader({
       setPageIndex(next);
       updatePaginatedSpan(next);
       if (!inToc) {
-        onPageTurnAnimation(1);
+        if (!isTerminalTyping) onPageTurnAnimation(1);
       }
       onPersistPosition(next, next / Math.max(1, total - 1));
     } else if (hasNextBook) {
@@ -700,6 +703,7 @@ export function usePaginatedReader({
     updatePaginatedSpan,
     startBookPageTurn,
     onPageTurnAnimation,
+    isTerminalTyping,
     onPersistPosition,
   ]);
 
@@ -723,7 +727,7 @@ export function usePaginatedReader({
       setPageIndex(prev);
       updatePaginatedSpan(prev);
       if (!inToc) {
-        onPageTurnAnimation(-1);
+        if (!isTerminalTyping) onPageTurnAnimation(-1);
       }
       onPersistPosition(prev, prev / Math.max(1, total - 1));
     } else if (hasPrevBook) {
@@ -739,6 +743,7 @@ export function usePaginatedReader({
     updatePaginatedSpan,
     startBookPageTurn,
     onPageTurnAnimation,
+    isTerminalTyping,
     onPersistPosition,
   ]);
 
