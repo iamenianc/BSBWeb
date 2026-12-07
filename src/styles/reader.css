@@ -158,14 +158,14 @@
 
 .paginated-flow .scripture-blocks,
 .paginated-turn-snapshot .scripture-blocks {
-  padding-left: max(34px, 2.4em);
+  padding-left: max(40px, 2.8em);
   padding-right: 26px;
 }
 
 @media (max-width: 680px) {
   .paginated-flow .scripture-blocks,
   .paginated-turn-snapshot .scripture-blocks {
-    padding-left: max(24px, 2.15em);
+    padding-left: max(32px, 2.55em);
     padding-right: 22px;
   }
 }

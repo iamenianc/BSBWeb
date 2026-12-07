@@ -445,6 +445,8 @@ export function useBibleNavigation({
       }
       setCurrentChapter(ch);
       setTargetVerse(null);
+      setTargetTocBookId(null);
+      setLandingEdge('start');
       const bName = targetBook?.book.name ?? curBook?.book.name ?? '';
       if (bName) {
         recordVisit(bId, bName, ch, 1, true);

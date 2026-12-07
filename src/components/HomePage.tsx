@@ -141,15 +141,6 @@ export function HomePage({
           <nav className="home-topbar__nav" aria-label="Utility">
             <button
               type="button"
-              className="editorial-btn editorial-btn--compact home-topbar__search"
-              onClick={() => onOpenSearch()}
-              title="Search Scripture (/ or Ctrl+K)"
-            >
-              <IconSearch size={15} />
-              <span>Search Scripture…</span>
-            </button>
-            <button
-              type="button"
               className="editorial-btn editorial-btn--compact"
               onClick={() => onOpenArchive()}
               title="Study Archive (A)"
@@ -185,6 +176,22 @@ export function HomePage({
             )}
           </nav>
         </header>
+
+        {/* Dedicated Scripture Search Band */}
+        <search className="home-search-band" aria-label="Search Scripture">
+          <button
+            type="button"
+            className="editorial-btn home-search-band__btn"
+            onClick={() => onOpenSearch()}
+            title="Search Scripture (/ or Ctrl+K)"
+          >
+            <IconSearch size={16} />
+            <span className="home-search-band__placeholder">Search Scripture…</span>
+            <kbd className="home-search-band__kbd" aria-hidden="true">
+              /
+            </kbd>
+          </button>
+        </search>
 
         {/* Editorial Reading Desk */}
         <HomeReadingDesk
@@ -247,9 +254,8 @@ export function HomePage({
         {/* Quiet Editorial Colophon */}
         <footer className="home-colophon">
           <div className="home-colophon__copy">
-            <p className="home-colophon__primary">
-              Student’s Bible · Berean Standard Bible (BSB) · Public Domain
-            </p>
+            <p className="home-colophon__primary">Student’s Bible</p>
+            <p className="home-colophon__primary">Berean Standard Bible (BSB) · Public Domain</p>
             <p className="home-colophon__secondary">
               We called this application the Student’s Bible because a disciple (<em>mathētēs</em>)
               is a lifelong student of Scripture—inspired by the Bereans in Acts 17 who were careful

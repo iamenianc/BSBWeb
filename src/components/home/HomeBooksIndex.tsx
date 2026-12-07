@@ -5,7 +5,6 @@ import type {
   BookContent,
   BookEntity,
   LastReadPosition,
-  TestamentFilter,
 } from '../../data/models';
 import { IconArrowRight, IconClose } from '../Icons';
 
@@ -32,7 +31,6 @@ export function HomeBooksIndex({
   onOpenPassage,
   onOpenToc,
 }: HomeBooksIndexProps) {
-  const [testamentFilter, setTestamentFilter] = useState<TestamentFilter>('ALL');
   const [indexLayout, setIndexLayout] = useState<'DIVISIONS' | 'COMPACT'>('DIVISIONS');
   const [expandedBookId, setExpandedBookId] = useState<number | null>(null);
   const [drawerTab, setDrawerTab] = useState<'CHAPTERS' | 'SECTIONS'>('CHAPTERS');
@@ -76,8 +74,7 @@ export function HomeBooksIndex({
   }, [expandedBookContent, expandedBookId]);
 
   const groupedByTestament = useMemo(() => {
-    const testaments: Array<'OT' | 'NT'> =
-      testamentFilter === 'ALL' ? ['OT', 'NT'] : [testamentFilter];
+    const testaments: Array<'OT' | 'NT'> = ['OT', 'NT'];
 
     return testaments.map((testament) => {
       const tBooks = books.filter((b) => b.testament === testament);
@@ -96,7 +93,7 @@ export function HomeBooksIndex({
         divisions,
       };
     });
-  }, [books, testamentFilter]);
+  }, [books]);
 
   const handleBookClick = (book: BookEntity) => {
     if (book.chapterCount <= 1) {
@@ -252,7 +249,7 @@ export function HomeBooksIndex({
     <section id="books-index" className="home-index" aria-labelledby="books-index-heading">
       <div className="home-index__header">
         <h2 id="books-index-heading" className="home-index__title">
-          Index of Books
+          Index
         </h2>
 
         <div className="home-index__controls">
@@ -263,25 +260,6 @@ export function HomeBooksIndex({
           >
             Table of Contents
           </button>
-          <div className="segmented-group" role="group" aria-label="Filter by testament">
-            {(
-              [
-                ['ALL', 'All'],
-                ['OT', 'Old Testament'],
-                ['NT', 'New Testament'],
-              ] as Array<[TestamentFilter, string]>
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={testamentFilter === key}
-                className={`editorial-btn editorial-btn--compact ${testamentFilter === key ? 'is-active' : ''}`}
-                onClick={() => setTestamentFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
 
           <div className="segmented-group" role="group" aria-label="Index arrangement">
             <button

@@ -125,6 +125,7 @@ export function usePaginatedReader({
     chapter: number;
     verse: number | null;
   } | null>(null);
+  const prevIsPaginatedRef = useRef(isPaginated);
   const pagAnchorVerseRef = useRef<{ bookId: number; ch: number; v: number } | null>(null);
   const handledPaginatedKeyRef = useRef<string>('');
   const pagVerseOffsetsRef = useRef<Array<{ ch: number; v: number; x: number }>>([]);
@@ -587,6 +588,9 @@ export function usePaginatedReader({
 
   // Synchronously position before paint on explicit navigation or mode switch
   useLayoutEffect(() => {
+    const modeSwitchedToPaginated = !prevIsPaginatedRef.current && isPaginated;
+    prevIsPaginatedRef.current = isPaginated;
+
     if (!isPaginated) {
       handledPaginatedKeyRef.current = '';
       return;
@@ -600,7 +604,7 @@ export function usePaginatedReader({
     handledPaginatedKeyRef.current = pagNavKey;
     const flow = pagFlowRef.current;
     if (flow) flow.style.transition = 'none';
-    const currentLandingEdge = landingEdgeRef.current;
+    const currentLandingEdge = modeSwitchedToPaginated ? 'start' : landingEdgeRef.current;
     pendingLandingRef.current = {
       key: chapterKey,
       edge: currentLandingEdge,
