@@ -14,6 +14,7 @@ import {
   type LastReadPosition,
   type MarginNoteItem,
   type NavigationHistoryItem,
+  type PageAnimationStyle,
   type ReadingHistoryItem,
   type ReadingTheme,
   type WebUserArchive,
@@ -52,6 +53,11 @@ const VALID_COPY_FORMATS = new Set<CopyFormat>([
   'WITH_VERSE_NUMBERS',
 ]);
 const VALID_CHAPTER_STYLES = new Set<ChapterNumeralStyle>(['MARGIN', 'DROP']);
+const VALID_PAGE_ANIMATION_STYLES = new Set<PageAnimationStyle>([
+  'WORD_FADE',
+  'BOOK',
+  'TERMINAL',
+]);
 const VALID_HL_COLORS = new Set<HighlightColorKey>(['OCHRE', 'SAGE', 'SLATE', 'ROSE']);
 const VALID_HL_STYLES = new Set<HighlightStyleKey>(['WASH', 'UNDERLINE', 'LEFT_BAR']);
 
@@ -350,6 +356,17 @@ export function normalizeArchive(raw: unknown): WebUserArchive {
         typeof rawSettings.pageTurnAnimations === 'boolean'
           ? rawSettings.pageTurnAnimations
           : DEFAULT_SETTINGS.pageTurnAnimations,
+      pageAnimationStyle: pickEnum(
+        rawSettings.pageAnimationStyle,
+        VALID_PAGE_ANIMATION_STYLES,
+        DEFAULT_SETTINGS.pageAnimationStyle,
+      ),
+      wordFadeSpeed: clampNumber(
+        rawSettings.wordFadeSpeed,
+        1,
+        100,
+        DEFAULT_SETTINGS.wordFadeSpeed,
+      ),
       terminalTypingSpeed: clampNumber(
         rawSettings.terminalTypingSpeed,
         1,

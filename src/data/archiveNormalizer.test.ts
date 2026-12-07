@@ -72,6 +72,21 @@ describe('archiveNormalizer', () => {
       normalizeArchive({ settings: { terminalTypingSpeed: -5 } }).settings.terminalTypingSpeed,
     ).toBe(1);
     expect(
+      normalizeArchive({ settings: { pageAnimationStyle: 'BOOK', wordFadeSpeed: 40 } }).settings,
+    ).toMatchObject({
+      pageAnimationStyle: 'BOOK',
+      wordFadeSpeed: 40,
+    });
+    expect(
+      normalizeArchive({ settings: { pageAnimationStyle: 'UNKNOWN' } }).settings.pageAnimationStyle,
+    ).toBe('WORD_FADE');
+    expect(
+      normalizeArchive({ settings: { wordFadeSpeed: 200 } }).settings.wordFadeSpeed,
+    ).toBe(100);
+    expect(
+      normalizeArchive({ settings: { wordFadeSpeed: 0 } }).settings.wordFadeSpeed,
+    ).toBe(1);
+    expect(
       normalizeArchive({ settings: { fontChoice: 'UNKNOWN_FONT' } }).settings.fontChoice,
     ).toBe(DEFAULT_SETTINGS.fontChoice);
   });

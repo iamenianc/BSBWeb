@@ -469,7 +469,7 @@ export function useBibleNavigation({
       if (delta > 0 && idx >= 0 && nextBook) {
         void navigateTo(nextBook.id, 1, undefined, false, edge ?? 'start', 1);
       } else if (delta < 0 && idx > 0 && nextBook) {
-        void navigateTo(nextBook.id, 1, undefined, false, edge ?? 'end', -1);
+        void navigateTo(nextBook.id, nextBook.chapterCount, undefined, false, edge ?? 'end', -1);
       }
     },
     [bookContent, books, navigateTo],

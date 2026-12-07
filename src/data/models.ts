@@ -292,6 +292,7 @@ export type ReadingMode = 'PAGINATED' | 'SCROLL';
 export type CanonOrder = 'PROTESTANT';
 export type CopyFormat = 'WITH_CITATION' | 'PLAIN_PROSE' | 'WITH_VERSE_NUMBERS';
 export type ChapterNumeralStyle = 'MARGIN' | 'DROP';
+export type PageAnimationStyle = 'WORD_FADE' | 'BOOK' | 'TERMINAL';
 export type SearchScopeFilter = 'ALL' | 'OT' | 'NT' | 'CURRENT_BOOK';
 export type HighlightColorKey = 'OCHRE' | 'SAGE' | 'SLATE' | 'ROSE';
 export type HighlightStyleKey = 'WASH' | 'UNDERLINE' | 'LEFT_BAR';
@@ -330,6 +331,8 @@ export interface ReaderSettings {
   chapterNumeralStyle: ChapterNumeralStyle;
   codexZoom: number;
   pageTurnAnimations: boolean;
+  pageAnimationStyle: PageAnimationStyle;
+  wordFadeSpeed: number;
   terminalTypingSpeed: number;
   pickerTestamentFilter: TestamentFilter;
   searchScope: SearchScopeFilter;
@@ -430,6 +433,8 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   chapterNumeralStyle: 'MARGIN',
   codexZoom: 1.0,
   pageTurnAnimations: true,
+  pageAnimationStyle: 'WORD_FADE',
+  wordFadeSpeed: 70,
   terminalTypingSpeed: 100,
   pickerTestamentFilter: 'ALL',
   searchScope: 'ALL',

@@ -29,7 +29,6 @@ interface UsePaginatedReaderOptions {
   hasNextBook: boolean;
   settings: ReaderSettings;
   pagColPadLeft: number;
-  isTerminalTyping: boolean;
   notesCount: number;
   collapsedNotes: Set<string>;
   isPhonePortrait: boolean;
@@ -63,7 +62,6 @@ export function usePaginatedReader({
   hasNextBook,
   settings,
   pagColPadLeft,
-  isTerminalTyping,
   notesCount,
   collapsedNotes,
   isPhonePortrait,
@@ -148,9 +146,10 @@ export function usePaginatedReader({
       let firstV: number | null = null;
       let lastCh: number | null = null;
       let lastV: number | null = null;
+      let lo = 0;
 
       if (vOffsets.length > 0) {
-        let lo = 0;
+        lo = 0;
         let hi = vOffsets.length;
         const minX = leftBound - 6;
         while (lo < hi) {
@@ -169,6 +168,16 @@ export function usePaginatedReader({
           }
           lastCh = item.ch;
           lastV = item.v;
+        }
+      }
+
+      if (firstCh == null && lo > 0) {
+        const continuing = vOffsets[lo - 1];
+        if (continuing) {
+          firstCh = continuing.ch;
+          firstV = continuing.v;
+          lastCh = continuing.ch;
+          lastV = continuing.v;
         }
       }
 
@@ -265,7 +274,6 @@ export function usePaginatedReader({
     flow.style.width = `${spanW}px`;
     flow.style.columnWidth = `${cw}px`;
     flow.style.columnGap = `${gap}px`;
-    const total = Math.max(1, Math.ceil((flow.scrollWidth + gap - 2) / step));
 
     const flowLeft = flow.getBoundingClientRect().left;
     const firstBoxLeft = (el: HTMLElement): number => {
@@ -291,6 +299,31 @@ export function usePaginatedReader({
     }
     vOffsets.sort((a, b) => a.x - b.x || a.ch - b.ch || a.v - b.v);
     pagVerseOffsetsRef.current = vOffsets;
+
+    // Measure actual rightmost rendered content so trailing margin spillover cannot create blank final pages
+    let maxContentRight = 0;
+    const lastSection = flow.lastElementChild as HTMLElement | null;
+    const tailCandidates = lastSection
+      ? Array.from(
+          lastSection.querySelectorAll<HTMLElement>(
+            '.scripture-block, .inline-margin-note, .section-heading, .book-masthead',
+          ),
+        ).slice(-6)
+      : [];
+    for (const el of tailCandidates) {
+      const rects = el.getClientRects();
+      for (let i = 0; i < rects.length; i++) {
+        const r = rects[i];
+        if (r && r.width > 0.5 && r.height > 0.5) {
+          maxContentRight = Math.max(maxContentRight, r.right - flowLeft);
+        }
+      }
+    }
+    const lastVerseX = vOffsets.length > 0 ? (vOffsets[vOffsets.length - 1]?.x ?? 0) : 0;
+    const contentSpan = Math.max(maxContentRight, lastVerseX + 1);
+    const effectiveScrollWidth =
+      contentSpan > 1 ? Math.min(flow.scrollWidth, contentSpan) : flow.scrollWidth;
+    const total = Math.max(1, Math.ceil((effectiveScrollWidth + gap - 2) / step));
 
     const chEls = flow.querySelectorAll<HTMLElement>('[data-pag-chapter-start]');
     const chOffsets: Array<{ ch: number; x: number }> = [];
@@ -399,6 +432,16 @@ export function usePaginatedReader({
           return Math.max(0, Math.min(total - 1, savedIdx));
         }
       }
+      if (edge === 'start' && ch <= 1 && (verse == null || verse <= 1)) {
+        const flow = pagFlowRef.current;
+        const mastheadEl = flow?.querySelector<HTMLElement>('.book-masthead');
+        if (flow && mastheadEl) {
+          const flowLeft = flow.getBoundingClientRect().left;
+          const x = mastheadEl.getBoundingClientRect().left - flowLeft;
+          return Math.max(0, Math.min(total - 1, Math.floor((x + 2) / Math.max(1, step))));
+        }
+        return 0;
+      }
       return findPaginatedPageForLocation(ch, verse, step, total);
     },
     [bookId, bibleToc, targetTocBookId, findPaginatedPageForToc, findPaginatedPageForLocation],
@@ -456,9 +499,7 @@ export function usePaginatedReader({
       setPageIndex(resolvedIdx);
       pageIndexRef.current = resolvedIdx;
       updatePaginatedSpan(resolvedIdx, metrics.step, false);
-      if (resolvedIdx > 0) {
-        onPersistPosition(resolvedIdx, 0);
-      }
+      onPersistPosition(resolvedIdx, resolvedIdx / Math.max(1, metrics.total - 1));
       if (flow) {
         requestAnimationFrame(() => {
           if (pagFlowRef.current) pagFlowRef.current.style.transition = '';
@@ -554,7 +595,8 @@ export function usePaginatedReader({
         colWidth,
         colGap,
         isTwoCol,
-        variant: isTerminalTyping ? 'TERMINAL' : 'BOOK',
+        variant: settings.pageAnimationStyle,
+        wordFadeSpeed: settings.wordFadeSpeed,
         terminalTypingSpeed: settings.terminalTypingSpeed,
       });
       if (!controller) return;
@@ -572,8 +614,9 @@ export function usePaginatedReader({
       colGap,
       colWidth,
       isTwoCol,
-      isTerminalTyping,
       settings.pageTurnAnimations,
+      settings.pageAnimationStyle,
+      settings.wordFadeSpeed,
       settings.terminalTypingSpeed,
     ],
   );
@@ -704,7 +747,7 @@ export function usePaginatedReader({
       setPageIndex(next);
       updatePaginatedSpan(next);
       if (!inToc) {
-        if (!isTerminalTyping) onPageTurnAnimation(1);
+        if (settings.pageAnimationStyle === 'BOOK') onPageTurnAnimation(1);
       }
       onPersistPosition(next, next / Math.max(1, total - 1));
     } else if (hasNextBook) {
@@ -720,7 +763,7 @@ export function usePaginatedReader({
     updatePaginatedSpan,
     startBookPageTurn,
     onPageTurnAnimation,
-    isTerminalTyping,
+    settings.pageAnimationStyle,
     onPersistPosition,
   ]);
 
@@ -744,7 +787,7 @@ export function usePaginatedReader({
       setPageIndex(prev);
       updatePaginatedSpan(prev);
       if (!inToc) {
-        if (!isTerminalTyping) onPageTurnAnimation(-1);
+        if (settings.pageAnimationStyle === 'BOOK') onPageTurnAnimation(-1);
       }
       onPersistPosition(prev, prev / Math.max(1, total - 1));
     } else if (hasPrevBook) {
@@ -760,7 +803,7 @@ export function usePaginatedReader({
     updatePaginatedSpan,
     startBookPageTurn,
     onPageTurnAnimation,
-    isTerminalTyping,
+    settings.pageAnimationStyle,
     onPersistPosition,
   ]);
 

@@ -156,6 +156,10 @@
   display: block;
 }
 
+.paginated-chapter-section:last-child .scripture-block-row:last-child .scripture-block {
+  margin-bottom: 0;
+}
+
 .paginated-flow .scripture-blocks,
 .paginated-turn-snapshot .scripture-blocks {
   padding-left: var(--pag-col-pad-left, 16px);

@@ -247,7 +247,6 @@ export function ScrollReader({
     hasNextBook,
     settings,
     pagColPadLeft,
-    isTerminalTyping: palette.theme === 'TERMINAL_GREEN' && settings.fontChoice === 'TERMINAL_MONO',
     notesCount: archive.notes.length,
     collapsedNotes,
     isPhonePortrait,

@@ -1,4 +1,6 @@
-export type PageTurnAnimationVariant = 'BOOK' | 'TERMINAL';
+import type { PageAnimationStyle } from '../../data/models';
+
+export type PageTurnAnimationVariant = PageAnimationStyle;
 
 export interface BookPageTurnParams {
   dir: 1 | -1;
@@ -9,6 +11,7 @@ export interface BookPageTurnParams {
   colGap: number;
   isTwoCol: boolean;
   variant?: PageTurnAnimationVariant;
+  wordFadeSpeed?: number;
   terminalTypingSpeed?: number;
 }
 
@@ -279,14 +282,343 @@ function runTerminalTypingPageTurn({
   return { cancel: cleanup, fillBackFaces };
 }
 
+interface WordFadeBox {
+  col: 0 | 1;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  maskLeft: number;
+  maskRight: number;
+  maskTop: number;
+  maskBottom: number;
+  startMs: number;
+  endMs: number;
+}
+
+interface WordFadeLine {
+  col: 0 | 1;
+  top: number;
+  bottom: number;
+  startMs: number;
+  endMs: number;
+  words: WordFadeBox[];
+}
+
+function resolvePaperColor(vp: HTMLDivElement): string {
+  const rootVar = getComputedStyle(document.documentElement)
+    .getPropertyValue('--bsb-paper')
+    .trim();
+  if (rootVar) return rootVar;
+  const bg = getComputedStyle(vp).backgroundColor;
+  if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return bg;
+  return '#faf8f3';
+}
+
 /**
- * Runs the 14-strip curved paper page-turn animation (or CRT terminal typing reveal)
- * on `stage`. Returns a controller to cancel the animation and (when needed) populate
- * back-faces or start the reveal after React commits the new page.
+ * Extracts visible word bounding boxes inside `vp`, grouped into visual lines in reading order
+ * (left column top-to-bottom, left-to-right, then right column).
+ */
+function collectVisibleWordLines(
+  vp: HTMLDivElement,
+  flow: HTMLDivElement,
+  isTwoCol: boolean,
+): WordFadeLine[] {
+  const vpRect = vp.getBoundingClientRect();
+  const W = vp.clientWidth;
+  const H = vp.clientHeight;
+  const halfW = Math.round(W / 2);
+
+  const rawWords: Array<{
+    col: 0 | 1;
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+    height: number;
+  }> = [];
+
+  const range = document.createRange();
+  const walker = document.createTreeWalker(flow, NodeFilter.SHOW_TEXT);
+  const wordRe = /\S+/g;
+
+  let node = walker.nextNode();
+  while (node) {
+    const text = node.nodeValue;
+    if (text && text.trim().length > 0) {
+      // Quick reject: skip text nodes wholly outside the viewport
+      range.selectNodeContents(node);
+      const nodeRect = range.getBoundingClientRect();
+      if (
+        nodeRect.width > 0.5 &&
+        nodeRect.height > 0.5 &&
+        nodeRect.right > vpRect.left + 0.5 &&
+        nodeRect.left < vpRect.right - 0.5 &&
+        nodeRect.bottom > vpRect.top + 0.5 &&
+        nodeRect.top < vpRect.bottom - 0.5
+      ) {
+        wordRe.lastIndex = 0;
+        let match = wordRe.exec(text);
+        while (match) {
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          const rects = range.getClientRects();
+          for (let i = 0; i < rects.length; i++) {
+            const r = rects[i];
+            if (!r || r.width < 0.5 || r.height < 0.5) continue;
+            if (r.right <= vpRect.left + 0.5 || r.left >= vpRect.right - 0.5) continue;
+            if (r.bottom <= vpRect.top + 0.5 || r.top >= vpRect.bottom - 0.5) continue;
+            const left = Math.max(0, r.left - vpRect.left);
+            const right = Math.min(W, r.right - vpRect.left);
+            const top = Math.max(0, r.top - vpRect.top);
+            const bottom = Math.min(H, r.bottom - vpRect.top);
+            if (right - left < 0.5 || bottom - top < 0.5) continue;
+            const col: 0 | 1 = isTwoCol && left >= halfW - 4 ? 1 : 0;
+            rawWords.push({ col, left, right, top, bottom, height: bottom - top });
+          }
+          match = wordRe.exec(text);
+        }
+      }
+    }
+    node = walker.nextNode();
+  }
+
+  if (rawWords.length === 0) return [];
+
+  // Group words into visual lines per column
+  const lines: WordFadeLine[] = [];
+  for (const w of rawWords) {
+    const tol = Math.max(6, w.height * 0.45);
+    let targetLine: WordFadeLine | undefined;
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i]!;
+      if (ln.col === w.col && Math.abs(ln.top - w.top) <= tol) {
+        targetLine = ln;
+        break;
+      }
+    }
+    const wordBox: WordFadeBox = {
+      col: w.col,
+      left: w.left,
+      right: w.right,
+      top: w.top,
+      bottom: w.bottom,
+      maskLeft: w.left,
+      maskRight: w.right,
+      maskTop: w.top,
+      maskBottom: w.bottom,
+      startMs: 0,
+      endMs: 0,
+    };
+    if (targetLine) {
+      targetLine.top = Math.min(targetLine.top, w.top);
+      targetLine.bottom = Math.max(targetLine.bottom, w.bottom);
+      targetLine.words.push(wordBox);
+    } else {
+      lines.push({
+        col: w.col,
+        top: w.top,
+        bottom: w.bottom,
+        startMs: 0,
+        endMs: 0,
+        words: [wordBox],
+      });
+    }
+  }
+
+  lines.sort((a, b) => (a.col !== b.col ? a.col - b.col : a.top - b.top));
+
+  for (const ln of lines) {
+    ln.words.sort((a, b) => a.left - b.left);
+    const colLeft = isTwoCol && ln.col === 1 ? halfW : 0;
+    const colRight = isTwoCol && ln.col === 0 ? halfW : W;
+    for (let i = 0; i < ln.words.length; i++) {
+      const w = ln.words[i]!;
+      const prev = ln.words[i - 1];
+      const next = ln.words[i + 1];
+      const minLeft = prev ? (prev.right + w.left) / 2 : colLeft;
+      const maxRight = next ? (w.right + next.left) / 2 : colRight;
+      w.maskLeft = Math.max(minLeft, w.left - 2);
+      w.maskRight = Math.min(maxRight, w.right + 2);
+      w.maskTop = Math.max(0, w.top - 2);
+      w.maskBottom = Math.min(H, w.bottom + 2);
+    }
+  }
+
+  return lines;
+}
+
+/**
+ * Smooth word-by-word fade-in reveal over the real rendered page using a single DPR-scaled
+ * 2D canvas mask in the active theme's paper color. Works identically across all fonts and themes.
+ */
+function runWordFadePageTurn({
+  viewport: vp,
+  flow,
+  stage,
+  isTwoCol,
+  wordFadeSpeed = 70,
+}: BookPageTurnParams): BookPageTurnController | null {
+  const W = vp.clientWidth;
+  const H = vp.clientHeight;
+  if (W <= 0 || H <= 0) return null;
+
+  stage.style.left = `${vp.offsetLeft}px`;
+  stage.style.top = `${vp.offsetTop}px`;
+  stage.style.width = `${W}px`;
+  stage.style.height = `${H}px`;
+  stage.replaceChildren();
+
+  // Immediately mask the incoming page in the active paper color before React paints
+  const initialVeil = document.createElement('div');
+  initialVeil.style.cssText = `position:absolute;inset:0;background:var(--bsb-paper);pointer-events:none;`;
+  stage.appendChild(initialVeil);
+
+  let rafId: number | null = null;
+  let timerId: number | null = null;
+  let cancelled = false;
+
+  const cleanup = () => {
+    if (cancelled) return;
+    cancelled = true;
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+    stage.replaceChildren();
+  };
+
+  const fillBackFaces = () => {
+    if (cancelled) return;
+    const lines = collectVisibleWordLines(vp, flow, isTwoCol);
+    if (lines.length === 0) {
+      cleanup();
+      return;
+    }
+
+    const clampedSpeed = Math.max(1, Math.min(100, wordFadeSpeed));
+    const slowness = (100 - clampedSpeed) / 99;
+    const staggerMs = 4 * Math.pow(25, slowness);
+    const fadeMs = Math.round(130 + slowness * 210);
+
+    let wordIdx = 0;
+    let totalDurationMs = 0;
+    for (const ln of lines) {
+      ln.startMs = wordIdx * staggerMs;
+      for (const w of ln.words) {
+        w.startMs = wordIdx * staggerMs;
+        w.endMs = w.startMs + fadeMs;
+        totalDurationMs = Math.max(totalDurationMs, w.endMs);
+        wordIdx += 1;
+      }
+      ln.endMs = ln.words[ln.words.length - 1]?.endMs ?? ln.startMs;
+    }
+
+    const col0Lines = lines.filter((ln) => ln.col === 0);
+    const col1Lines = isTwoCol ? lines.filter((ln) => ln.col === 1) : [];
+    const halfW = Math.round(W / 2);
+    const paperColor = resolvePaperColor(vp);
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(W * dpr));
+    canvas.height = Math.max(1, Math.round(H * dpr));
+    canvas.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none;`;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      cleanup();
+      return;
+    }
+    ctx.scale(dpr, dpr);
+
+    // Paint initial solid frame before removing the veil so there is zero flicker
+    ctx.fillStyle = paperColor;
+    ctx.fillRect(0, 0, W, H);
+    stage.replaceChildren(canvas);
+
+    const drawColumn = (colLines: WordFadeLine[], colLeft: number, colWidthPx: number, elapsed: number) => {
+      if (colLines.length === 0) return;
+      const firstLine = colLines[0]!;
+      if (elapsed <= firstLine.startMs) {
+        ctx.globalAlpha = 1;
+        ctx.fillRect(colLeft, 0, colWidthPx, H);
+        return;
+      }
+
+      for (let i = 0; i < colLines.length; i++) {
+        const ln = colLines[i]!;
+        if (elapsed >= ln.endMs) continue;
+        if (elapsed <= ln.startMs) {
+          const y = Math.max(0, Math.floor(ln.top - 2));
+          ctx.globalAlpha = 1;
+          ctx.fillRect(colLeft, y, colWidthPx, Math.max(0, H - y));
+          break;
+        }
+        // Active line: fade each word individually
+        for (let wi = 0; wi < ln.words.length; wi++) {
+          const w = ln.words[wi]!;
+          if (elapsed >= w.endMs) continue;
+          const alpha =
+            elapsed <= w.startMs
+              ? 1
+              : 1 - smoothstep((elapsed - w.startMs) / Math.max(1, fadeMs));
+          if (alpha <= 0.004) continue;
+          ctx.globalAlpha = alpha;
+          ctx.fillRect(
+            w.maskLeft,
+            w.maskTop,
+            Math.max(0, w.maskRight - w.maskLeft),
+            Math.max(0, w.maskBottom - w.maskTop),
+          );
+        }
+      }
+    };
+
+    const startTime = performance.now();
+    const tick = (now: number) => {
+      if (cancelled) return;
+      const elapsed = now - startTime;
+      if (elapsed >= totalDurationMs) {
+        cleanup();
+        return;
+      }
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = paperColor;
+
+      if (isTwoCol) {
+        drawColumn(col0Lines, 0, halfW, elapsed);
+        drawColumn(col1Lines, halfW, W - halfW, elapsed);
+      } else {
+        drawColumn(col0Lines, 0, W, elapsed);
+      }
+      ctx.globalAlpha = 1;
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    timerId = window.setTimeout(cleanup, totalDurationMs + 300);
+  };
+
+  return { cancel: cleanup, fillBackFaces };
+}
+
+/**
+ * Runs the selected page-turn animation (word-by-word fade, 14-strip curved paper turn,
+ * or CRT terminal typing reveal) on `stage`. Returns a controller to cancel the animation
+ * and populate back-faces or start the reveal after React commits the new page.
  */
 export function runBookPageTurnAnimation(
   params: BookPageTurnParams,
 ): BookPageTurnController | null {
+  if (params.variant === 'WORD_FADE') {
+    return runWordFadePageTurn(params);
+  }
   if (params.variant === 'TERMINAL') {
     return runTerminalTypingPageTurn(params);
   }

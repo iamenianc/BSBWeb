@@ -5,6 +5,7 @@ import {
   type ChapterNumeralStyle,
   type CopyFormat,
   type FontCategory,
+  type PageAnimationStyle,
   type ReaderSettings,
   type ReadingMode,
 } from '../../data/models';
@@ -584,10 +585,91 @@ export function DisplaySettingsDialog({
               <span>Page animations</span>
             </label>
 
-            {settings.pageTurnAnimations &&
-              activePalette.theme === 'TERMINAL_GREEN' &&
-              settings.fontChoice === 'TERMINAL_MONO' && (
-                <div className="preferred-theme-pair">
+            {settings.pageTurnAnimations && (
+              <div className="preferred-theme-pair">
+                <div className="preferred-theme-group">
+                  <span className="settings-sublabel">Animation Style</span>
+                  <div className="segmented-group" role="group" aria-label="Page animation style">
+                    {(
+                      [
+                        ['WORD_FADE', 'Word Fade'],
+                        ['BOOK', 'Page Turn'],
+                        ['TERMINAL', 'Typewriter'],
+                      ] as Array<[PageAnimationStyle, string]>
+                    ).map(([styleKey, label]) => (
+                      <button
+                        key={styleKey}
+                        type="button"
+                        aria-pressed={settings.pageAnimationStyle === styleKey}
+                        className={`editorial-btn editorial-btn--compact ${settings.pageAnimationStyle === styleKey ? 'is-active' : ''}`}
+                        onClick={() =>
+                          onUpdate((s) => ({ ...s, pageAnimationStyle: styleKey }))
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {settings.pageAnimationStyle === 'WORD_FADE' && (
+                  <div className="slider-control">
+                    <div className="slider-control__head">
+                      <span>Fade Speed</span>
+                      <span className="slider-control__val">
+                        {settings.wordFadeSpeed <= 20
+                          ? `Slow (${settings.wordFadeSpeed}%)`
+                          : settings.wordFadeSpeed >= 95
+                            ? `Max (${settings.wordFadeSpeed}%)`
+                            : `${settings.wordFadeSpeed}%`}
+                      </span>
+                    </div>
+                    <div className="slider-control__track">
+                      <button
+                        type="button"
+                        className="editorial-btn editorial-btn--compact stepper-btn"
+                        aria-label="Decrease fade speed"
+                        onClick={() =>
+                          onUpdate((s) => ({
+                            ...s,
+                            wordFadeSpeed: Math.max(1, s.wordFadeSpeed - 5),
+                          }))
+                        }
+                      >
+                        −
+                      </button>
+                      <input
+                        type="range"
+                        aria-label="Word fade animation speed"
+                        min={1}
+                        max={100}
+                        step={1}
+                        value={settings.wordFadeSpeed}
+                        onChange={(e) =>
+                          onUpdate((s) => ({
+                            ...s,
+                            wordFadeSpeed: Number(e.target.value),
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="editorial-btn editorial-btn--compact stepper-btn"
+                        aria-label="Increase fade speed"
+                        onClick={() =>
+                          onUpdate((s) => ({
+                            ...s,
+                            wordFadeSpeed: Math.min(100, s.wordFadeSpeed + 5),
+                          }))
+                        }
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {settings.pageAnimationStyle === 'TERMINAL' && (
                   <div className="slider-control">
                     <div className="slider-control__head">
                       <span>Typing Speed</span>
@@ -642,8 +724,9 @@ export function DisplaySettingsDialog({
                       </button>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+            )}
 
             {reducedMotion && <p className="settings-note">Reduced motion active</p>}
           </div>
