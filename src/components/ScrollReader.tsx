@@ -176,8 +176,10 @@ export function ScrollReader({
   const isPaginated = settings.readingMode === 'PAGINATED';
   const { isPhonePortrait, isPhoneLandscape } = useViewportFlags();
   const isPhone = isPhonePortrait || isPhoneLandscape;
-  // Reserve the per-column inset needed for left highlight bars.
+  // Reserve per-column insets for left highlight bars and right reference/note gutter buttons
+  // so they are never clipped by `.paginated-viewport` (`overflow: hidden`).
   const pagColPadLeft = 16;
+  const pagColPadRight = isPhonePortrait ? 24 : 28;
   const effectiveLoadedBooks = useMemo(
     () => (loadedBooks.length > 0 ? loadedBooks : [bookContent]),
     [loadedBooks, bookContent],
@@ -243,6 +245,7 @@ export function ScrollReader({
     hasNextBook,
     settings,
     pagColPadLeft,
+    pagColPadRight,
     notesCount: archive.notes.length,
     collapsedNotes,
     isPhonePortrait,
@@ -611,14 +614,14 @@ export function ScrollReader({
     isPhonePortrait || isPhoneLandscape
       ? 100
       : Math.max(40, Math.min(100, settings.windowWidthPercent ?? 70));
-  const pagPadX = Math.round(settings.marginScale * (isPhonePortrait ? 10 : 48));
+  const pagPadX = Math.round(settings.marginScale * (isPhonePortrait ? 30 : 48));
   const scrollPadX = Math.max(
     isPhonePortrait ? 26 : 36,
     Math.round(settings.marginScale * (isPhonePortrait ? 26 : 48)),
   );
   const scrollPadLeft = scrollPadX;
   const pagPadLeft = Math.max(0, pagPadX - pagColPadLeft);
-  const pagPadRight = isPhonePortrait ? Math.max(14, pagPadX) : pagPadX;
+  const pagPadRight = Math.max(0, pagPadX - pagColPadRight);
   const padY = Math.round(
     settings.marginScale * (isPhonePortrait ? 34 : isPhoneLandscape ? 3 : 44),
   );
@@ -689,6 +692,7 @@ export function ScrollReader({
                 paddingLeft: `${pagPadLeft}px`,
                 paddingRight: `${pagPadRight}px`,
                 '--pag-col-pad-left': `${pagColPadLeft}px`,
+                '--pag-col-pad-right': `${pagColPadRight}px`,
               } as React.CSSProperties
             }
           >

@@ -29,6 +29,7 @@ interface UsePaginatedReaderOptions {
   hasNextBook: boolean;
   settings: ReaderSettings;
   pagColPadLeft: number;
+  pagColPadRight: number;
   notesCount: number;
   collapsedNotes: Set<string>;
   isPhonePortrait: boolean;
@@ -62,6 +63,7 @@ export function usePaginatedReader({
   hasNextBook,
   settings,
   pagColPadLeft,
+  pagColPadRight,
   notesCount,
   collapsedNotes,
   isPhonePortrait,
@@ -266,7 +268,7 @@ export function usePaginatedReader({
     const twoCol = !isMobilePortraitViewport();
     const baseGap = rawW < 640 ? 28 : COLUMN_GAP;
     const gap = twoCol
-      ? Math.max(24, baseGap - Math.round(pagColPadLeft * (pagColPadLeft <= 20 ? 1 : 0.5)))
+      ? Math.max(16, baseGap - pagColPadLeft - pagColPadRight)
       : baseGap;
     const cw = twoCol ? Math.max(120, Math.floor((rawW - gap) / 2)) : rawW;
     const spanW = twoCol ? cw * 2 + gap : cw;
@@ -370,7 +372,7 @@ export function usePaginatedReader({
     lastMeasuredSizeRef.current = { w: rawW, h: vp.clientHeight };
 
     return { cw, gap, spanW, step, twoCol, total };
-  }, [sheetAnimRef, pagColPadLeft]);
+  }, [sheetAnimRef, pagColPadLeft, pagColPadRight]);
 
   const findPaginatedPageForToc = useCallback(
     (tocBookId: number, step: number, total: number): number => {

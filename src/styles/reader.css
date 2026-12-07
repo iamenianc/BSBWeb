@@ -192,7 +192,7 @@
 .paginated-flow .scripture-blocks,
 .paginated-turn-snapshot .scripture-blocks {
   padding-left: var(--pag-col-pad-left, 16px);
-  padding-right: 0;
+  padding-right: var(--pag-col-pad-right, 28px);
 }
 
 .paginated-sheet__folio {
