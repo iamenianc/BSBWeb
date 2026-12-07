@@ -27,13 +27,27 @@
 #### Components (`src/components/`)
 | Path | Purpose |
 | --- | --- |
-| `HomePage.tsx` | Editorial Home / Index landing page: frontispiece masthead, unified passage-jump & search bar, Continue/Begin Reading desk with live BSB excerpts, daily rotating Scripture passage, reading progress & study archive ledger, and complete 66-book index (by literary division or compact canon) with inline chapter & section drawers. |
-| `ScrollReader.tsx` | Core reader workspace: **Paginated** (CSS multi-column + 8-strip curved paper page-turn animation, wheel/swipe/pinch-to-zoom) and **Scroll** (multi-book lazy prefetch) modes. |
-| `ChapterBlocks.tsx` | Memoized `ChapterSection` renderer for USFM-style blocks (prose, poetry, headings, acrostics, drop/margin chapter numerals), red-letter spans, word-level highlight/selection overlays, caret tap-to-word resolution, and apparatus markers. |
+| `HomePage.tsx` | Editorial Home / Index landing page shell: top utility masthead, recent study marks ledger, and colophon composing `home/HomeReadingDesk.tsx` and `home/HomeBooksIndex.tsx`. |
+| `home/HomeReadingDesk.tsx` | Daily rotating Scripture passage panel and Continue/Begin Reading desk with live BSB excerpts and recent-chapter snippets. |
+| `home/HomeBooksIndex.tsx` | Complete 66-book index (by literary division or compact canon, OT/NT filter) with inline chapter & section drawers. |
+| `ScrollReader.tsx` | Core reader workspace shell composing paginated (`usePaginatedReader.ts`, `pageTurnAnimation.ts`), scroll (`useScrollModeReader.ts`), overlays (`useReaderOverlays.ts`), press-and-hold (`usePressAndHoldVerse.ts`), and apparatus helpers (`readerApparatus.ts`). |
+| `ChapterBlocks.tsx` | Memoized `ChapterSection` renderer for USFM-style blocks, delegating caret tap resolution to `reader/segmentTap.ts`, styled inline run rendering to `reader/blockRuns.tsx`, and margin notes to `reader/InlineMarginNoteCard.tsx`. |
+| `reader/ReaderTopBar.tsx` | Reader-mode top navigation bar with Home, Books & Chapters trigger, Jump History dropdown, Pages/Scroll mode toggle, Search, Archive, and Typography controls. |
 | `reader/ReaderBottomDock.tsx` | Bottom reading dock with live verse span, paginated folio pager, and 1,189-chapter scrubber. |
 | `reader/SelectionToolbar.tsx` | Floating annotation bar: highlight pigment swatches, style selector, margin-note editor, bookmark toggle, and copy-format menu. |
 | `reader/ReferenceSheet.tsx` | Floating Notes & References card: omitted-verse manuscript banner, clickable footnote links, and cross-reference previews. |
 | `reader/VersePeekBar.tsx` | Quick verse-action strip on verse number tap. |
+| `reader/SectionSummaryBar.tsx` | Floating editorial section-summary card triggered from clickable section headings. |
+| `reader/BibleFrontMatterToc.tsx` | Paginated/Scroll front-matter Table of Contents rendered ahead of Genesis 1. |
+| `reader/pageTurnAnimation.ts` | 14-strip curved paper page-turn Web Animations API engine for single- and two-column paginated spreads. |
+| `reader/usePaginatedReader.ts` | Paginated layout measurement, binary-search verse span tracking, landing resolution, and wheel/swipe/pinch gestures. |
+| `reader/useScrollModeReader.ts` | Continuous scroll positioning, target-verse convergence, reflow/prepend anchor preservation, and wheel deceleration. |
+| `reader/useReaderOverlays.ts` | Floating overlay state (`versePeek`, `referenceSheet`, `sectionSummaries`, `activeSectionSummary`), omitted-verse notice handling, and outside-click/Escape dismissal. |
+| `reader/usePressAndHoldVerse.ts` | Press-and-hold whole-verse selection and trailing click/contextmenu absorption. |
+| `reader/readerApparatus.ts` | Per-book gutter/end-note apparatus precomputation, book title header resolution, and chapter-indexed archive lookup maps. |
+| `reader/segmentTap.ts` | Caret-accurate DOM hit-testing (`resolveSegmentTap`) mapping click/touch coordinates to a verse word index. |
+| `reader/blockRuns.tsx` | Per-character style mask and styled `<span>` run renderer (`renderScriptureBlockContent`) for inline USFM spans, highlights, and selections. |
+| `reader/InlineMarginNoteCard.tsx` | Inline expandable/editable margin-note card rendered beneath scripture blocks. |
 | `dialogs/ModalDialog.tsx` | Native `<dialog>` wrapper with focus restoration, light-dismiss fallback, and `useMediaMatches` hook. |
 | `dialogs/BooksDialog.tsx` | Books & Chapters index (canon order, testament filter, quick-jump, visited progress). |
 | `dialogs/SearchDialog.tsx` | Scoped full-text search, reference jump, and book-name matching dialog. |
@@ -48,7 +62,11 @@
 | `src/data/models.ts` | TypeScript interfaces for Bible entities (`BookContent`, `BlockEntity`, `FootnoteEntity`, `CrossRefEntity`, `OmittedVerseEntity`), settings/archive types, defaults, and verse/highlight helpers. |
 | `src/data/storageKeys.ts` | Shared `localStorage` (`bsbapp_web_archive_v1`, `bsbapp_web_position_v1`) and IndexedDB constants. |
 | `src/data/idbArchive.ts` | IndexedDB mirror (`readArchiveFromIdb`, `writeArchiveToIdb`) and `navigator.storage.persist()` helper. |
-| `src/data/userStore.ts` | `useUserArchive` hook: splits high-frequency reading position from full archive saves, mirrors archive to IndexedDB + `localStorage` with cross-tab sync, schema sanitization, undo restore, and JSON/Markdown import/export. |
+| `src/data/archiveNormalizer.ts` | Pure archive schema validation, clamping/sanitization (`normalizeArchive`, `sanitizeLastRead`, `isLikelyArchivePayload`), and Markdown study archive formatting. |
+| `src/data/userStore.ts` | `useUserArchive` hook: splits high-frequency reading position from full archive saves, mirrors archive to IndexedDB + `localStorage` with cross-tab sync, undo restore, and JSON/Markdown import/export. |
+| `src/hooks/useBibleNavigation.ts` | Home/Reader view routing, URL hash sync (`#BOOK/CH/V`), jump history, multi-book prefetching, chapter/book stepping, TOC jump, and cross-reference return/arrival state. |
+| `src/hooks/useReaderAnnotations.ts` | Word/verse selection, highlight upsert/remove, margin-note save, bookmark toggle, and formatted copy actions. |
+| `src/hooks/useAppKeyboardShortcuts.ts` | Global desktop keyboard shortcuts (`Ctrl+K`, `/`, `B`/`G`, `T`, `A`, `H`, `M`, `[`/`]`, `+`/`-`/`0`, page turns, `Esc`) with input/dialog guards. |
 | `src/data/bibleRepository.ts` | Cached loader for static Bible assets (`books.json`, `books/{1..66}.json`), cross-ref previews, book alias matching, reference parsing, and Web Worker search bridge (with main-thread fallback). |
 | `src/data/homePassages.ts` | Curated daily passage rotation, quick-start passages, and Protestant canon literary division order for `HomePage`. |
 | `src/data/wordAnchor.ts` | Word tokenization (`tokenizeWords`), quote extraction (`buildWordAnchor`), and multi-segment character-range resolution. |

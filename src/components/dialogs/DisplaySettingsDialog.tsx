@@ -329,15 +329,6 @@ export function DisplaySettingsDialog({
               <span>Page animations</span>
             </label>
 
-            <label className="toggle-row">
-              <input
-                type="checkbox"
-                checked={settings.ambientAtmosphere}
-                onChange={(e) => onUpdate((s) => ({ ...s, ambientAtmosphere: e.target.checked }))}
-              />
-              <span>Ambient atmosphere</span>
-            </label>
-
             {reducedMotion && <p className="settings-note">Reduced motion active</p>}
           </div>
           <div className="settings-section">

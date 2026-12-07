@@ -22,10 +22,11 @@ interface ModalDialogProps {
   title: string;
   onClose: () => void;
   wide?: boolean;
+  className?: string;
   children: React.ReactNode;
 }
 
-export function ModalDialog({ open, title, onClose, wide, children }: ModalDialogProps) {
+export function ModalDialog({ open, title, onClose, wide, className, children }: ModalDialogProps) {
   const ref = useRef<HTMLDialogElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -75,7 +76,7 @@ export function ModalDialog({ open, title, onClose, wide, children }: ModalDialo
     <dialog
       ref={ref}
       tabIndex={-1}
-      className={`editorial-dialog ${wide ? 'editorial-dialog--wide' : ''}`}
+      className={`editorial-dialog ${wide ? 'editorial-dialog--wide' : ''} ${className ?? ''}`.trim()}
       aria-labelledby={titleId}
       closedby="any"
       onClose={() => {

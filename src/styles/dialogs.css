@@ -54,7 +54,9 @@
 .picker-books-list--full {
   border: 1px solid var(--bsb-hairline);
   border-right: 1px solid var(--bsb-hairline);
-  height: min(56vh, 460px);
+  border-radius: 8px;
+  flex: 1;
+  min-height: 0;
 }
 
 .picker-book-row {
@@ -62,6 +64,7 @@
   appearance: none;
   border: none;
   border-bottom: 1px solid var(--bsb-hairline);
+  border-radius: 6px;
   background: transparent;
   color: var(--bsb-ink);
   font-family: var(--bsb-font);
@@ -72,10 +75,22 @@
   justify-content: space-between;
   cursor: pointer;
   text-align: left;
+  position: relative;
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 140ms ease,
+    background-color 140ms ease;
 }
 
-.picker-book-row:hover {
-  background: var(--bsb-surface-subtle);
+.picker-book-row:hover,
+.picker-book-row:active {
+  z-index: 2;
+  background: var(--bsb-surface);
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 4px 10px -2px rgba(0, 0, 0, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .picker-book-row.is-selected {
@@ -98,9 +113,12 @@
 
 .picker-chapters-pane--full {
   border: 1px solid var(--bsb-hairline);
-  padding: 14px 18px;
-  min-height: min(46vh, 360px);
-  max-height: min(60vh, 500px);
+  border-radius: 8px;
+  padding: 16px 20px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .picker-details-nav {
@@ -109,9 +127,16 @@
 
 .picker-chapters-pane__head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
+  gap: 10px;
   margin-bottom: 12px;
+}
+
+.picker-chapters-pane__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .picker-chapters-pane__head h2 {
@@ -129,23 +154,37 @@
 
 .chapter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 8px;
+  align-content: start;
 }
 
 .chapter-cell {
   appearance: none;
   border: 1px solid var(--bsb-hairline);
+  border-radius: 6px;
   background: var(--bsb-surface-subtle);
   color: var(--bsb-ink);
   font-family: var(--bsb-font);
-  font-size: 14px;
-  height: 40px;
+  font-size: 15px;
+  height: 46px;
   cursor: pointer;
+  position: relative;
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 140ms ease,
+    background-color 140ms ease;
 }
 
-.chapter-cell:hover {
-  border-color: var(--bsb-accent);
+.chapter-cell:hover,
+.chapter-cell:active {
+  z-index: 2;
+  background: var(--bsb-surface);
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 4px 10px -2px rgba(0, 0, 0, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .chapter-cell.is-visited {
@@ -165,6 +204,7 @@
   gap: 10px;
   padding: 8px 10px;
   border: 1px solid var(--bsb-accent);
+  border-radius: 6px;
   background: var(--bsb-accent-subtle);
   color: var(--bsb-ink);
   font-family: var(--bsb-font);
@@ -189,14 +229,20 @@
 
 .picker-book-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+}
+
+@media (max-width: 480px) {
+  .picker-book-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .picker-book-grid .picker-book-row {
   border-right: 1px solid var(--bsb-hairline);
-  padding: 8px 9px;
-  font-size: 12.5px;
-  gap: 4px;
+  padding: 11px 14px;
+  font-size: 14px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -241,6 +287,7 @@
   appearance: none;
   border: none;
   border-bottom: 1px solid var(--bsb-hairline);
+  border-radius: 6px;
   background: transparent;
   color: var(--bsb-ink);
   font-family: var(--bsb-font);
@@ -250,10 +297,38 @@
   gap: 10px;
   text-align: left;
   cursor: pointer;
+  position: relative;
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 140ms ease,
+    background-color 140ms ease;
 }
 
-.picker-section-row:hover {
-  background: var(--bsb-surface-subtle);
+.picker-section-row:hover,
+.picker-section-row:active {
+  z-index: 2;
+  background: var(--bsb-surface);
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 4px 10px -2px rgba(0, 0, 0, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker-book-row,
+  .chapter-cell,
+  .picker-section-row {
+    transition: none;
+  }
+  .picker-book-row:hover,
+  .picker-book-row:active,
+  .chapter-cell:hover,
+  .chapter-cell:active,
+  .picker-section-row:hover,
+  .picker-section-row:active {
+    transform: none;
+  }
 }
 
 .picker-section-row__ref {
@@ -272,6 +347,8 @@
 
 dialog.editorial-dialog {
   border: 1px solid var(--bsb-hairline);
+  border-radius: 10px;
+  overflow: hidden;
   background: var(--bsb-paper);
   color: var(--bsb-ink);
   padding: 0;
@@ -282,6 +359,22 @@ dialog.editorial-dialog {
 
 dialog.editorial-dialog--wide {
   width: min(680px, calc(100vw - 28px));
+}
+
+dialog.editorial-dialog--books {
+  width: min(1080px, calc(100vw - 24px));
+  height: min(90dvh, 900px);
+  max-height: min(90dvh, 900px);
+}
+
+dialog.editorial-dialog--search {
+  width: min(920px, calc(100vw - 24px));
+}
+
+dialog.editorial-dialog--books .editorial-dialog__body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 dialog.editorial-dialog[open] {
@@ -462,7 +555,7 @@ dialog::backdrop {
   height: 12px;
   background: var(--bsb-accent);
   border: 1px solid var(--bsb-paper);
-  border-radius: 0;
+  border-radius: 3px;
   cursor: pointer;
 }
 
@@ -737,7 +830,7 @@ dialog::backdrop {
   height: 12px;
   background: var(--bsb-accent);
   border: 1px solid var(--bsb-paper);
-  border-radius: 0;
+  border-radius: 3px;
   cursor: pointer;
 }
 
@@ -807,6 +900,20 @@ dialog::backdrop {
   color: var(--bsb-ink-muted);
 }
 
+.theme-tile,
+.font-tile,
+.search-result-row,
+.search-book-row,
+.archive-row,
+.large-print-tag,
+.toggle-row input[type='checkbox'] {
+  border-radius: 6px;
+}
+
+.toggle-row input[type='checkbox'] {
+  border-radius: 4px;
+}
+
 .shortcuts-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -816,7 +923,21 @@ dialog::backdrop {
 }
 
 @media (max-width: 560px) {
-  .shortcuts-grid {
+  .theme-tile,
+.font-tile,
+.search-result-row,
+.search-book-row,
+.archive-row,
+.large-print-tag,
+.toggle-row input[type='checkbox'] {
+  border-radius: 6px;
+}
+
+.toggle-row input[type='checkbox'] {
+  border-radius: 4px;
+}
+
+.shortcuts-grid {
     grid-template-columns: 1fr;
   }
 }

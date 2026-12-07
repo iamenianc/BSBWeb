@@ -1,4 +1,5 @@
 import {
+  type BibleTocPayload,
   type BlockEntity,
   type BookBundle,
   type BookContent,
@@ -398,6 +399,8 @@ class BibleRepository {
   private xrefSummariesInFlight: Promise<Record<string, CrossRefSummary>> | null = null;
   private sectionSummariesCache: Record<string, SectionSummary> | null = null;
   private sectionSummariesInFlight: Promise<Record<string, SectionSummary>> | null = null;
+  private bibleTocCache: BibleTocPayload | null = null;
+  private bibleTocInFlight: Promise<BibleTocPayload | null> | null = null;
   private searchCorpusCache: SearchVerseRow[] | null = null;
   private searchCorpusInFlight: Promise<SearchVerseRow[]> | null = null;
   private searchWorker: Worker | null = null;
@@ -540,6 +543,32 @@ class BibleRepository {
     });
 
     return this.sectionSummariesInFlight;
+  }
+
+  async getBibleToc(): Promise<BibleTocPayload | null> {
+    if (this.bibleTocCache) return this.bibleTocCache;
+    if (this.bibleTocInFlight) return this.bibleTocInFlight;
+
+    this.bibleTocInFlight = (async () => {
+      try {
+        const res = await fetch('./bible/toc_index.json');
+        if (!res.ok) return null;
+        const parsed = (await res.json()) as Partial<BibleTocPayload>;
+        if (!parsed || !Array.isArray(parsed.books)) return null;
+        const payload: BibleTocPayload = {
+          version: typeof parsed.version === 'number' ? parsed.version : 1,
+          books: parsed.books,
+        };
+        this.bibleTocCache = payload;
+        return payload;
+      } catch {
+        return null;
+      }
+    })().finally(() => {
+      this.bibleTocInFlight = null;
+    });
+
+    return this.bibleTocInFlight;
   }
 
   async getCrossRefPreviews(crossRefs: CrossRefEntity[], maxVersesPerRef = 4): Promise<CrossRefPreview[]> {

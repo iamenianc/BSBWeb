@@ -1,4 +1,4 @@
-import { Fragment, memo } from 'react';
+import { Fragment, memo, useEffect, useRef } from 'react';
 import {
   type ActiveTextSelection,
   type BlockEntity,
@@ -8,11 +8,14 @@ import {
   type HighlightItem,
   POETRY_STYLES,
   type SectionSummary,
-  highlightWordRangeForVerse,
 } from '../data/models';
-import { resolveSegmentCharRange, tokenizeWords } from '../data/wordAnchor';
 import type { HighlightPigment } from '../theme/palettes';
 import { IconPen } from './Icons';
+import { InlineMarginNoteCard } from './reader/InlineMarginNoteCard';
+import { renderScriptureBlockContent } from './reader/blockRuns';
+import { resolveSegmentTap } from './reader/segmentTap';
+
+export { resolveSegmentTap };
 
 const POETRY_HEADING_CODES = new Set(['JOB', 'PSA', 'PRO', 'ECC', 'SNG']);
 const PROSE_NUMERAL_EXCLUDED_STYLES = new Set(['d', 'ms', 'mr', 'qa', 'sp']);
@@ -67,159 +70,6 @@ function formatAcrosticText(raw: string): string {
   return trimmed.toUpperCase();
 }
 
-function getTextLength(node: Node): number {
-  if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? '').length;
-  let total = 0;
-  for (let i = 0; i < node.childNodes.length; i++) {
-    const child = node.childNodes[i];
-    if (child) total += getTextLength(child);
-  }
-  return total;
-}
-
-function computeLocalCharOffset(segEl: HTMLElement, targetNode: Node, targetOffset: number): number {
-  let acc = 0;
-  let found = false;
-  const walk = (node: Node): boolean => {
-    if (node === targetNode) {
-      if (node.nodeType === Node.TEXT_NODE) {
-        acc += targetOffset;
-      } else {
-        for (let i = 0; i < Math.min(targetOffset, node.childNodes.length); i++) {
-          const child = node.childNodes[i];
-          if (child) acc += getTextLength(child);
-        }
-      }
-      found = true;
-      return true;
-    }
-    if (node.nodeType === Node.TEXT_NODE) {
-      acc += (node.textContent ?? '').length;
-      return false;
-    }
-    for (let i = 0; i < node.childNodes.length; i++) {
-      const child = node.childNodes[i];
-      if (child && walk(child)) return true;
-    }
-    return false;
-  };
-  walk(segEl);
-  return found ? acc : 0;
-}
-
-export function resolveSegmentTap(
-  blockEl: HTMLElement,
-  targetEl: HTMLElement,
-  clientX: number,
-  clientY: number,
-): { bookId: number; chapter: number; verse: number; wordIdx: number } | null {
-  let caretNode: Node | null = null;
-  let caretOffset = 0;
-  const docWithCaret = document as Document & {
-    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-  };
-  if (typeof docWithCaret.caretPositionFromPoint === 'function') {
-    const pos = docWithCaret.caretPositionFromPoint(clientX, clientY);
-    if (pos) {
-      caretNode = pos.offsetNode;
-      caretOffset = pos.offset;
-    }
-  } else if (typeof document.caretRangeFromPoint === 'function') {
-    const range = document.caretRangeFromPoint(clientX, clientY);
-    if (range) {
-      caretNode = range.startContainer;
-      caretOffset = range.startOffset;
-    }
-  }
-
-  let segEl: HTMLElement | null = null;
-  let localChar = 0;
-
-  if (caretNode && blockEl.contains(caretNode)) {
-    const startEl =
-      caretNode.nodeType === Node.ELEMENT_NODE
-        ? (caretNode as HTMLElement)
-        : caretNode.parentElement;
-    const candidate = startEl?.closest<HTMLElement>('.scripture-seg') ?? null;
-    if (candidate && blockEl.contains(candidate)) {
-      segEl = candidate;
-      localChar = computeLocalCharOffset(segEl, caretNode, caretOffset);
-    }
-  }
-
-  if (!segEl) {
-    const directSeg = targetEl.closest<HTMLElement>('.scripture-seg');
-    if (directSeg && blockEl.contains(directSeg)) {
-      segEl = directSeg;
-    }
-  }
-
-  if (!segEl) {
-    const segs = blockEl.querySelectorAll<HTMLElement>('.scripture-seg');
-    let bestSeg: HTMLElement | null = null;
-    let bestRect: DOMRect | null = null;
-    let bestDist = Infinity;
-    for (const s of segs) {
-      const rects = s.getClientRects();
-      for (let i = 0; i < rects.length; i++) {
-        const r = rects[i];
-        if (!r) continue;
-        const dx = clientX < r.left ? r.left - clientX : clientX > r.right ? clientX - r.right : 0;
-        const dy = clientY < r.top ? r.top - clientY : clientY > r.bottom ? clientY - r.bottom : 0;
-        const dist = dy * 4 + dx;
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestSeg = s;
-          bestRect = r;
-        }
-      }
-    }
-    if (!bestSeg || !bestRect) return null;
-    segEl = bestSeg;
-    const len = (segEl.textContent ?? '').length;
-    if (clientX <= bestRect.left) localChar = 0;
-    else if (clientX >= bestRect.right) localChar = Math.max(0, len - 1);
-    else {
-      const ratio = (clientX - bestRect.left) / Math.max(1, bestRect.width);
-      localChar = Math.round(ratio * Math.max(0, len - 1));
-    }
-  }
-
-  const segText = segEl.textContent ?? '';
-  const tokens = tokenizeWords(segText);
-  const firstTok = tokens[0];
-  const lastTok = tokens[tokens.length - 1];
-  if (!firstTok || !lastTok) return null;
-
-  let matched = firstTok;
-  if (localChar <= firstTok.startChar) {
-    matched = firstTok;
-  } else if (localChar >= lastTok.endChar) {
-    matched = lastTok;
-  } else {
-    for (let i = 0; i < tokens.length; i++) {
-      const tok = tokens[i];
-      if (!tok) continue;
-      if (localChar >= tok.startChar && localChar <= tok.endChar) {
-        matched = tok;
-        break;
-      }
-      const next = tokens[i + 1];
-      if (next && localChar > tok.endChar && localChar < next.startChar) {
-        matched = localChar - tok.endChar <= next.startChar - localChar ? tok : next;
-        break;
-      }
-    }
-  }
-
-  const bookId = Number(segEl.dataset.segBook);
-  const chapter = Number(segEl.dataset.segCh);
-  const verse = Number(segEl.dataset.segV);
-  const wordOffset = Number(segEl.dataset.segWo) || 0;
-  if (!Number.isFinite(bookId) || !Number.isFinite(chapter) || !Number.isFinite(verse)) return null;
-  return { bookId, chapter, verse, wordIdx: wordOffset + matched.wordIndex };
-}
-
 export interface ChapterSectionProps {
   bc: BookContent;
   chapterNum: number;
@@ -238,7 +88,16 @@ export interface ChapterSectionProps {
   showSectionHeadings: boolean;
   sectionSummaries?: Record<string, SectionSummary> | null;
   activeSectionSummaryId?: number | null;
-  onToggleSectionSummary?: (block: BlockEntity, bookName: string) => void;
+  onToggleSectionSummary?: (
+    block: BlockEntity,
+    bookName: string,
+    anchor: { left: number; top: number; bottom: number },
+  ) => void;
+  onOpenSectionSummary?: (
+    block: BlockEntity,
+    bookName: string,
+    anchor: { left: number; top: number; bottom: number },
+  ) => void;
   chapterNumeralStyle: ChapterNumeralStyle;
   highlightPalette: Record<HighlightColorKey, HighlightPigment>;
   arrivalFlashRange?: { startVerse: number; endVerse: number; nonce: number } | null;
@@ -285,6 +144,7 @@ export const ChapterSection = memo(function ChapterSection({
   sectionSummaries = null,
   activeSectionSummaryId = null,
   onToggleSectionSummary,
+  onOpenSectionSummary,
   chapterNumeralStyle,
   highlightPalette,
   arrivalFlashRange = null,
@@ -302,6 +162,22 @@ export const ChapterSection = memo(function ChapterSection({
   const blocksList = bc.blocksForChapter(chapterNum);
   const chInfo = resolveChapterLayoutInfo(bc, chapterNum, blocksList);
   const useDropCap = chapterNumeralStyle === 'DROP' && chInfo.allowDropCap;
+  const headingHoverTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (headingHoverTimerRef.current != null) {
+        window.clearTimeout(headingHoverTimerRef.current);
+      }
+    };
+  }, []);
+
+  const clearHeadingHoverTimer = () => {
+    if (headingHoverTimerRef.current != null) {
+      window.clearTimeout(headingHoverTimerRef.current);
+      headingHoverTimerRef.current = null;
+    }
+  };
 
   const handleBlocksClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
@@ -336,258 +212,21 @@ export const ChapterSection = memo(function ChapterSection({
     onSelectVerseWord(resolved.bookId, resolved.chapter, resolved.verse, resolved.wordIdx);
   };
 
-  const renderBlockContent = (block: BlockEntity, dropCapChapterNum?: number) => {
-    const text = block.text;
-    const len = text.length;
-    const spans = bc.spansByBlock.get(block.id) ?? [];
-    const segs = bc.segmentsByBlock.get(block.id) ?? [];
-
-    const hasInlineSpans = spans.length > 0;
-    const hasHighlights = chHighlights.length > 0;
-    const hasSelection = Boolean(activeSelection);
-
-    let italic: Uint8Array | null = null;
-    let bold: Uint8Array | null = null;
-    let smallCaps: Uint8Array | null = null;
-    let redLetter: Uint8Array | null = null;
-    let washArr: Array<string | undefined> | null = null;
-    let underArr: Array<string | undefined> | null = null;
-    let selArr: Uint8Array | null = null;
-
-    if (hasInlineSpans) {
-      for (const sp of spans) {
-        const s = Math.max(0, Math.min(sp.startChar, len));
-        const e = Math.max(s, Math.min(sp.endChar, len));
-        if (s >= e) continue;
-        if (sp.style === 'wj' && redLetterEnabled) {
-          if (!redLetter) redLetter = new Uint8Array(len);
-          redLetter.fill(1, s, e);
-        } else if (sp.style === 'nd') {
-          if (!smallCaps) smallCaps = new Uint8Array(len);
-          smallCaps.fill(1, s, e);
-        } else if (sp.style === 'add' || sp.style === 'qs' || sp.style === 'it' || sp.style === 'tl') {
-          if (!italic) italic = new Uint8Array(len);
-          italic.fill(1, s, e);
-        } else if (sp.style === 'bd') {
-          if (!bold) bold = new Uint8Array(len);
-          bold.fill(1, s, e);
-        }
-      }
-    }
-
-    if (hasHighlights || hasSelection) {
-      for (const seg of segs) {
-        const segStart = Math.max(0, Math.min(seg.startChar, len));
-        const segEnd = Math.max(segStart, Math.min(seg.endChar, len));
-        const segText = text.slice(segStart, segEnd);
-        const wordOffset = bc.wordOffsetForSegment(seg);
-
-        if (hasHighlights) {
-          for (const hl of chHighlights) {
-            const range = highlightWordRangeForVerse(hl, seg.verseNumber);
-            if (!range) continue;
-            const charRange = resolveSegmentCharRange(segText, wordOffset, range[0], range[1]);
-            if (!charRange) continue;
-            const pigment = highlightPalette[hl.colorKey] ?? highlightPalette.OCHRE;
-            const absStart = Math.max(0, Math.min(seg.startChar + charRange[0], len));
-            const absEnd = Math.max(absStart, Math.min(seg.startChar + charRange[1], len));
-            if (hl.styleKey === 'UNDERLINE') {
-              if (!underArr) underArr = new Array<string | undefined>(len);
-              for (let i = absStart; i < absEnd; i++) underArr[i] = pigment.pen;
-            } else if (hl.styleKey === 'WASH') {
-              if (!washArr) washArr = new Array<string | undefined>(len);
-              for (let i = absStart; i < absEnd; i++) washArr[i] = pigment.wash;
-            }
-          }
-        }
-
-        if (
-          activeSelection &&
-          seg.verseNumber >= activeSelection.startVerse &&
-          seg.verseNumber <= activeSelection.endVerse
-        ) {
-          const sW = seg.verseNumber === activeSelection.startVerse ? activeSelection.startWordIdx : 0;
-          const eW =
-            seg.verseNumber === activeSelection.endVerse ? activeSelection.endWordIdx : 100_000;
-          const charRange = resolveSegmentCharRange(segText, wordOffset, sW, eW);
-          if (charRange) {
-            const absStart = Math.max(0, Math.min(seg.startChar + charRange[0], len));
-            const absEnd = Math.max(absStart, Math.min(seg.startChar + charRange[1], len));
-            if (!selArr) selArr = new Uint8Array(len);
-            selArr.fill(1, absStart, absEnd);
-          }
-        }
-      }
-    }
-
-    const nodes: React.ReactNode[] = [];
-    if (dropCapChapterNum != null) {
-      nodes.push(
-        <span key={`dropcap-${block.id}`} className="chapter-numeral--drop" aria-hidden="true">
-          {dropCapChapterNum}
-        </span>,
-      );
-    }
-
-    if (segs.length === 0) {
-      nodes.push(<Fragment key={`raw-${block.id}`}>{text}</Fragment>);
-      return nodes;
-    }
-
-    let cursor = 0;
-    for (const seg of segs) {
-      const segStart = Math.max(cursor, Math.min(seg.startChar, len));
-      const segEnd = Math.max(segStart, Math.min(seg.endChar, len));
-      if (segStart > cursor) {
-        nodes.push(<Fragment key={`pre-${seg.id}`}>{text.slice(cursor, segStart)}</Fragment>);
-      }
-
-      const isStartOfVerse = seg.segmentIndex === 0;
-      const hasNote = isStartOfVerse && Boolean(chapterNotes?.has(seg.verseNumber));
-      const isBookmarked = isStartOfVerse && Boolean(chapterBookmarks?.has(seg.verseNumber));
-      const isPeeked = versePeekVerse === seg.verseNumber;
-
-      if (isStartOfVerse && (showVerseNumbers || hasNote || isBookmarked)) {
-        const suppressDropV1 = dropCapChapterNum != null && seg.verseNumber === 1;
-        nodes.push(
-          <span
-            key={`vnum-${seg.id}`}
-            data-verse={seg.verseNumber}
-            data-book-id={bc.book.id}
-            data-chapter={block.chapterNumber}
-            data-pag-chapter={block.chapterNumber}
-            data-pag-verse={seg.verseNumber}
-            className={`verse-marker ${isPeeked ? 'is-verse-peeked' : ''}`}
-          >
-            {showVerseNumbers && !suppressDropV1 && (
-              <sup className="verse-num">{seg.verseNumber}</sup>
-            )}
-            {isBookmarked && (
-              <span className="verse-dot verse-dot--bookmark" title="Bookmarked">
-                <span className="visually-hidden">Bookmarked</span>
-              </span>
-            )}
-            {hasNote && (
-              <span className="verse-dot verse-dot--note" title="Has margin note">
-                <span className="visually-hidden">Has margin note</span>
-              </span>
-            )}
-          </span>,
-        );
-      } else if (isStartOfVerse) {
-        nodes.push(
-          <span
-            key={`vanch-${seg.id}`}
-            data-verse={seg.verseNumber}
-            data-book-id={bc.book.id}
-            data-chapter={block.chapterNumber}
-            data-pag-chapter={block.chapterNumber}
-            data-pag-verse={seg.verseNumber}
-          />,
-        );
-      }
-
-      const wordOffset = bc.wordOffsetForSegment(seg);
-      const anyStyle = Boolean(italic || bold || smallCaps || redLetter || washArr || underArr || selArr);
-
-      let segChildren: React.ReactNode;
-      if (!anyStyle) {
-        segChildren = text.slice(segStart, segEnd);
-      } else {
-        const runs: React.ReactNode[] = [];
-        let rStart = segStart;
-        const styleSig = (idx: number) => {
-          const it = italic?.[idx] ? 1 : 0;
-          const bd = bold?.[idx] ? 2 : 0;
-          const sc = smallCaps?.[idx] ? 4 : 0;
-          const rl = redLetter?.[idx] ? 8 : 0;
-          const sl = selArr?.[idx] ? 16 : 0;
-          const w = washArr?.[idx] ?? '';
-          const u = underArr?.[idx] ?? '';
-          return `${it | bd | sc | rl | sl}|${w}|${u}`;
-        };
-
-        let curSig = rStart < segEnd ? styleSig(rStart) : '';
-        for (let i = rStart + 1; i <= segEnd; i++) {
-          const nextSig = i < segEnd ? styleSig(i) : '';
-          if (i === segEnd || nextSig !== curSig) {
-            const chunk = text.slice(rStart, i);
-            const it = Boolean(italic?.[rStart]);
-            const bd = Boolean(bold?.[rStart]);
-            const sc = Boolean(smallCaps?.[rStart]);
-            const rl = Boolean(redLetter?.[rStart]);
-            const sl = Boolean(selArr?.[rStart]);
-            const w = washArr?.[rStart];
-            const u = underArr?.[rStart];
-
-            if (!it && !bd && !sc && !rl && !sl && !w && !u) {
-              runs.push(<Fragment key={`r-${rStart}`}>{chunk}</Fragment>);
-            } else {
-              const cls = [
-                'scripture-word',
-                it ? 'is-italic' : '',
-                bd ? 'is-bold' : '',
-                sc ? 'is-smallcaps' : '',
-                rl ? 'is-redletter' : '',
-                sl ? 'is-selected' : '',
-              ]
-                .filter(Boolean)
-                .join(' ');
-              const inlineStyle: React.CSSProperties | undefined =
-                (w && !sl) || u
-                  ? {
-                      ...(w && !sl ? { backgroundColor: w } : null),
-                      ...(u
-                        ? {
-                            textDecoration: 'underline',
-                            textDecorationColor: u,
-                            textUnderlineOffset: '3px',
-                            textDecorationThickness: '1.5px',
-                          }
-                        : null),
-                    }
-                  : undefined;
-              runs.push(
-                <span key={`r-${rStart}`} className={cls} style={inlineStyle}>
-                  {chunk}
-                </span>,
-              );
-            }
-            rStart = i;
-            curSig = nextSig;
-          }
-        }
-        segChildren = runs;
-      }
-
-      const isArrivalFlash = Boolean(
-        arrivalFlashRange &&
-          seg.verseNumber >= arrivalFlashRange.startVerse &&
-          seg.verseNumber <= arrivalFlashRange.endVerse,
-      );
-
-      nodes.push(
-        <span
-          key={isArrivalFlash ? `seg-${seg.id}-flash-${arrivalFlashRange?.nonce}` : `seg-${seg.id}`}
-          className={`scripture-seg${isPeeked ? ' is-verse-peeked' : ''}${isArrivalFlash ? ' is-xref-arrival-flash' : ''}`}
-          data-seg-book={bc.book.id}
-          data-seg-ch={block.chapterNumber}
-          data-seg-v={seg.verseNumber}
-          data-seg-wo={wordOffset}
-        >
-          {segChildren}
-        </span>,
-      );
-
-      cursor = segEnd;
-    }
-
-    if (cursor < len) {
-      nodes.push(<Fragment key={`end-${block.id}`}>{text.slice(cursor)}</Fragment>);
-    }
-
-    return nodes;
-  };
+  const renderBlock = (block: BlockEntity, dropCapChapterNum?: number) =>
+    renderScriptureBlockContent({
+      bc,
+      block,
+      dropCapChapterNum,
+      chHighlights,
+      activeSelection,
+      versePeekVerse,
+      chapterNotes,
+      chapterBookmarks,
+      redLetterEnabled,
+      showVerseNumbers,
+      highlightPalette,
+      arrivalFlashRange,
+    });
 
   return (
     <div
@@ -630,9 +269,30 @@ export const ChapterSection = memo(function ChapterSection({
                   className={`scripture-section-heading__btn ${isActiveSummary ? 'is-active' : ''}`}
                   aria-expanded={isActiveSummary}
                   aria-controls={isActiveSummary ? `section-summary-${block.id}` : undefined}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== 'mouse' || !onOpenSectionSummary) return;
+                    clearHeadingHoverTimer();
+                    const btnEl = e.currentTarget;
+                    headingHoverTimerRef.current = window.setTimeout(() => {
+                      headingHoverTimerRef.current = null;
+                      const rect = btnEl.getBoundingClientRect();
+                      onOpenSectionSummary(block, bc.book.name, {
+                        left: rect.left,
+                        top: rect.top,
+                        bottom: rect.bottom,
+                      });
+                    }, 500);
+                  }}
+                  onPointerLeave={clearHeadingHoverTimer}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onToggleSectionSummary(block, bc.book.name);
+                    clearHeadingHoverTimer();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    onToggleSectionSummary(block, bc.book.name, {
+                      left: rect.left,
+                      top: rect.top,
+                      bottom: rect.bottom,
+                    });
                   }}
                 >
                   <span className="scripture-section-heading__text">{block.text}</span>
@@ -654,7 +314,7 @@ export const ChapterSection = memo(function ChapterSection({
         if (block.style === 'd') {
           return (
             <p key={block.id} className="scripture-superscription">
-              {renderBlockContent(block)}
+              {renderBlock(block)}
             </p>
           );
         }
@@ -707,7 +367,7 @@ export const ChapterSection = memo(function ChapterSection({
               )}
 
               <p className={`scripture-block style-${block.style} ${isPoetry ? 'is-poetry' : 'is-prose'}`}>
-                {renderBlockContent(block, dropCapNum)}
+                {renderBlock(block, dropCapNum)}
               </p>
 
               {(gutterVerses.length > 0 || inlineNotesForBlock.length > 0) && (
@@ -758,78 +418,24 @@ export const ChapterSection = memo(function ChapterSection({
 
             {inlineNotesForBlock.map((n) => {
               if (chapterCollapsedNotes?.has(n.verse)) return null;
-              const isEditing = inlineEditingVerse === n.verse;
               return (
-                <aside key={`note-card-${n.key}`} className="inline-margin-note">
-                  <div className="inline-margin-note__head">
-                    <span className="inline-margin-note__label">
-                      NOTE · {bc.book.shortName.toUpperCase()} {n.chapter}:{n.verse}
-                    </span>
-                    <div className="inline-margin-note__actions">
-                      <button
-                        type="button"
-                        className="text-action"
-                        onClick={() => {
-                          if (isEditing) {
-                            onCancelEditNote();
-                          } else {
-                            onStartEditNote(n.key, n.body);
-                          }
-                        }}
-                      >
-                        {isEditing ? 'Cancel' : 'Edit'}
-                      </button>
-                      <button
-                        type="button"
-                        className="text-action"
-                        onClick={() => onCollapseNote(n.key)}
-                      >
-                        Hide
-                      </button>
-                    </div>
-                  </div>
-
-                  {isEditing ? (
-                    <div className="inline-margin-note__editor">
-                      <textarea
-                        className="editorial-textarea"
-                        rows={2}
-                        value={inlineNoteDraft}
-                        onChange={(e) => onChangeInlineNoteDraft(e.target.value)}
-                      />
-                      <div className="inline-margin-note__save-row">
-                        <button
-                          type="button"
-                          className="editorial-btn editorial-btn--compact"
-                          onClick={() => {
-                            onSaveNoteForVerse(bc.book.id, bc.book.name, n.chapter, n.verse, '');
-                            onCancelEditNote();
-                          }}
-                        >
-                          Delete
-                        </button>
-                        <button
-                          type="button"
-                          className="editorial-btn editorial-btn--compact editorial-btn--primary"
-                          onClick={() => {
-                            onSaveNoteForVerse(
-                              bc.book.id,
-                              bc.book.name,
-                              n.chapter,
-                              n.verse,
-                              inlineNoteDraft,
-                            );
-                            onCancelEditNote();
-                          }}
-                        >
-                          Save
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="inline-margin-note__body">{n.body}</p>
-                  )}
-                </aside>
+                <InlineMarginNoteCard
+                  key={`note-card-${n.key}`}
+                  bookId={bc.book.id}
+                  bookName={bc.book.name}
+                  bookShortName={bc.book.shortName}
+                  noteKey={n.key}
+                  chapter={n.chapter}
+                  verse={n.verse}
+                  body={n.body}
+                  isEditing={inlineEditingVerse === n.verse}
+                  draft={inlineNoteDraft}
+                  onStartEdit={onStartEditNote}
+                  onCancelEdit={onCancelEditNote}
+                  onCollapse={onCollapseNote}
+                  onChangeDraft={onChangeInlineNoteDraft}
+                  onSaveNote={onSaveNoteForVerse}
+                />
               );
             })}
           </Fragment>

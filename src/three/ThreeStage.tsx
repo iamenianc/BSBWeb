@@ -8,14 +8,12 @@ export interface ThreeStageHandle {
 
 interface ThreeStageProps {
   palette: BsbPalette;
-  atmosphereEnabled: boolean;
   animationsEnabled: boolean;
   stageRef?: React.MutableRefObject<ThreeStageHandle | null>;
 }
 
 export function ThreeStage({
   palette,
-  atmosphereEnabled,
   animationsEnabled,
   stageRef,
 }: ThreeStageProps) {
@@ -24,7 +22,6 @@ export function ThreeStage({
   const stageInstanceRef = useRef<AmbientStage | null>(null);
   const initialConfigRef = useRef({
     palette,
-    atmosphereEnabled,
     animationsEnabled,
   });
 
@@ -35,7 +32,7 @@ export function ThreeStage({
 
     const init = initialConfigRef.current;
     const stage = new AmbientStage(bgEl, fxEl, init.palette, {
-      atmosphereEnabled: init.atmosphereEnabled,
+      atmosphereEnabled: false,
       animationsEnabled: init.animationsEnabled,
     });
     stageInstanceRef.current = stage;
@@ -56,10 +53,6 @@ export function ThreeStage({
   useEffect(() => {
     stageInstanceRef.current?.applyPalette(palette);
   }, [palette]);
-
-  useEffect(() => {
-    stageInstanceRef.current?.setAtmosphereEnabled(atmosphereEnabled);
-  }, [atmosphereEnabled]);
 
   useEffect(() => {
     stageInstanceRef.current?.setAnimationsEnabled(animationsEnabled);

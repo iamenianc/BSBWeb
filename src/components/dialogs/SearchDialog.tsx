@@ -128,7 +128,13 @@ export function SearchDialog({
   }, [referenceMatch, bookMatches.length, results.length]);
 
   return (
-    <ModalDialog open={open} title="Search Scripture" onClose={onClose} wide>
+    <ModalDialog
+      open={open}
+      title="Search Scripture"
+      onClose={onClose}
+      wide
+      className="editorial-dialog--search"
+    >
       <div className="search-controls">
         <input
           type="search"

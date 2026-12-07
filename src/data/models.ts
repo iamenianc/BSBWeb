@@ -197,6 +197,32 @@ export interface SectionSummariesPayload {
   byBlockId: Record<string, SectionSummary>;
 }
 
+export interface TocSectionEntry {
+  b: number;
+  v: number;
+  r: string;
+  t: string;
+  lv: 1 | 2;
+  m: string;
+}
+
+export interface TocChapterEntry {
+  c: number;
+  s: TocSectionEntry[];
+}
+
+export interface TocBookEntry {
+  id: number;
+  name: string;
+  testament: string;
+  chapters: TocChapterEntry[];
+}
+
+export interface BibleTocPayload {
+  version: number;
+  books: TocBookEntry[];
+}
+
 export function crossRefTargetKey(xr: CrossRefEntity): string | null {
   if (xr.targetBookId == null || xr.targetStartChapter == null) return null;
   const sc = xr.targetStartChapter;
@@ -296,7 +322,6 @@ export interface ReaderSettings {
   copyFormat: CopyFormat;
   chapterNumeralStyle: ChapterNumeralStyle;
   codexZoom: number;
-  ambientAtmosphere: boolean;
   pageTurnAnimations: boolean;
   pickerTestamentFilter: TestamentFilter;
   searchScope: SearchScopeFilter;
@@ -381,7 +406,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   fontChoice: 'SOURCE_SERIF_4',
   fontSizeSp: 19,
   lineHeightMultiplier: 1.62,
-  marginScale: 1.0,
+  marginScale: 0.25,
   windowWidthPercent: 90,
   readingMode: 'PAGINATED',
   redLetterEnabled: false,
@@ -393,7 +418,6 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   copyFormat: 'WITH_CITATION',
   chapterNumeralStyle: 'MARGIN',
   codexZoom: 1.0,
-  ambientAtmosphere: true,
   pageTurnAnimations: true,
   pickerTestamentFilter: 'ALL',
   searchScope: 'ALL',

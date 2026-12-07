@@ -1,6 +1,6 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { bibleRepo, matchBooks } from '../../data/bibleRepository';
-import type { BookContent, BookEntity, TestamentFilter } from '../../data/models';
+import type { BookContent, BookEntity } from '../../data/models';
 import { ModalDialog, useMediaMatches } from './ModalDialog';
 
 /* ---------------- Books & Chapters Dialog (Clean Editorial Index — No 3D Books) ---------------- */
@@ -11,10 +11,9 @@ interface BooksDialogProps {
   currentBookId: number;
   currentChapter: number;
   initialBookId?: number | null;
-  filterTestament: TestamentFilter;
   visitedChaptersByBook: Record<number, number[]>;
-  onChangeFilterTestament: (filter: TestamentFilter) => void;
   onSelectPassage: (bookId: number, chapter: number, verse?: number) => void;
+  onOpenToc: (bookId?: number) => void;
   onQuickJump: (query: string) => void;
   onClose: () => void;
 }
@@ -25,10 +24,9 @@ export function BooksDialog({
   currentBookId,
   currentChapter,
   initialBookId = null,
-  filterTestament,
   visitedChaptersByBook,
-  onChangeFilterTestament,
   onSelectPassage,
+  onOpenToc,
   onQuickJump,
   onClose,
 }: BooksDialogProps) {
@@ -97,27 +95,16 @@ export function BooksDialog({
     };
   }, [open, selectedBookId]);
 
-  const { filteredBooks, usedAllBooksFallback } = useMemo(() => {
-    let base = books;
-    if (filterTestament !== 'ALL') {
-      base = base.filter((b) => b.testament === filterTestament);
-    }
+  const filteredBooks = useMemo(() => {
     const q = jumpQuery.trim();
     if (q) {
       const bookWord = q.replace(/\s+\d.*$/, '').trim();
       if (bookWord) {
-        const scoped = matchBooks(bookWord, base, { mode: 'picker' });
-        if (scoped.length > 0 || base.length === books.length) {
-          return { filteredBooks: scoped, usedAllBooksFallback: false };
-        }
-        return {
-          filteredBooks: matchBooks(bookWord, books, { mode: 'picker' }),
-          usedAllBooksFallback: true,
-        };
+        return matchBooks(bookWord, books, { mode: 'picker' });
       }
     }
-    return { filteredBooks: base, usedAllBooksFallback: false };
-  }, [books, filterTestament, jumpQuery]);
+    return books;
+  }, [books, jumpQuery]);
 
   const activeBook =
     selectedBookId != null ? (books.find((b) => b.id === selectedBookId) ?? null) : null;
@@ -157,7 +144,13 @@ export function BooksDialog({
   };
 
   return (
-    <ModalDialog open={open} title={activeBook ? activeBook.name : 'Books & Passages'} onClose={onClose} wide>
+    <ModalDialog
+      open={open}
+      title={activeBook ? activeBook.name : 'Books & Passages'}
+      onClose={onClose}
+      wide
+      className="editorial-dialog--books"
+    >
       {!activeBook ? (
         <>
           <div className="picker-bar">
@@ -198,22 +191,16 @@ export function BooksDialog({
                 Go
               </button>
             </form>
-
-            <div className="picker-bar__filters">
-              <div className="segmented-group" role="group" aria-label="Testament filter">
-                {(['ALL', 'OT', 'NT'] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={filterTestament === t}
-                    className={`editorial-btn editorial-btn--compact ${filterTestament === t ? 'is-active' : ''}`}
-                    onClick={() => onChangeFilterTestament(t)}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <button
+              type="button"
+              className="editorial-btn editorial-btn--compact"
+              onClick={() => {
+                onClose();
+                onOpenToc();
+              }}
+            >
+              Table of Contents
+            </button>
           </div>
 
           {parsedJump && (
@@ -234,10 +221,6 @@ export function BooksDialog({
             </button>
           )}
 
-          {usedAllBooksFallback && (
-            <div className="search-meta">Showing matches across all books</div>
-          )}
-
           <div className="picker-books-list picker-books-list--full is-two-col">
             {groupedBooks.length === 0 ? (
               <p className="empty-state" style={{ padding: '18px 14px' }}>
@@ -250,7 +233,6 @@ export function BooksDialog({
                   <div className="picker-book-grid">
                     {group.items.map((book) => {
                       const isCurrentBook = book.id === currentBookId;
-                      const visited = visitedChaptersByBook[book.id]?.length ?? 0;
                       return (
                         <button
                           key={book.id}
@@ -259,9 +241,6 @@ export function BooksDialog({
                           onClick={() => openBookDetails(book.id)}
                         >
                           <span className="picker-book-row__name">{book.name}</span>
-                          <span className="picker-book-row__meta">
-                            {visited > 0 ? `${visited}/${book.chapterCount}` : `${book.chapterCount}`}
-                          </span>
                         </button>
                       );
                     })}
@@ -285,34 +264,39 @@ export function BooksDialog({
           </div>
 
           <div className="picker-chapters-pane__head">
-            <div>
-              <h2>
-                {activeBook.name}
-                {verseGridChapter != null ? ` ${verseGridChapter}` : ''}
-              </h2>
-              <span>
-                {activeBook.genre} · {activeBook.chapterCount}{' '}
-                {activeBook.chapterCount === 1 ? 'chapter' : 'chapters'} ·{' '}
-                {activeBook.verseCount.toLocaleString()} verses
-              </span>
-            </div>
-            {verseGridChapter != null ? (
+            <h2>
+              {activeBook.name}
+              {verseGridChapter != null ? ` ${verseGridChapter}` : ''}
+            </h2>
+            <div className="picker-chapters-pane__actions">
               <button
                 type="button"
                 className="editorial-btn editorial-btn--compact"
-                onClick={() => setVerseGridChapter(null)}
+                onClick={() => {
+                  onClose();
+                  onOpenToc(activeBook.id);
+                }}
               >
-                ← Chapters
+                Table of Contents
               </button>
-            ) : (
-              <button
-                type="button"
-                className={`editorial-btn editorial-btn--compact ${pickVerseMode ? 'is-active' : ''}`}
-                onClick={() => setPickVerseMode((v) => !v)}
-              >
-                Pick Verse
-              </button>
-            )}
+              {verseGridChapter != null ? (
+                <button
+                  type="button"
+                  className="editorial-btn editorial-btn--compact"
+                  onClick={() => setVerseGridChapter(null)}
+                >
+                  ← Chapters
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={`editorial-btn editorial-btn--compact ${pickVerseMode ? 'is-active' : ''}`}
+                  onClick={() => setPickVerseMode((v) => !v)}
+                >
+                  Pick Verse
+                </button>
+              )}
+            </div>
           </div>
 
           {verseGridChapter == null && (
@@ -347,7 +331,7 @@ export function BooksDialog({
                 className={`picker-pane-tab ${paneTab === 'SECTIONS' ? 'is-active' : ''}`}
                 onClick={() => setPaneTab('SECTIONS')}
               >
-                Sections ({loadingBookDetails ? '…' : bookSections.length})
+                Sections
               </button>
             </div>
           )}
