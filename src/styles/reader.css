@@ -158,16 +158,8 @@
 
 .paginated-flow .scripture-blocks,
 .paginated-turn-snapshot .scripture-blocks {
-  padding-left: max(40px, 2.8em);
-  padding-right: 26px;
-}
-
-@media (max-width: 680px) {
-  .paginated-flow .scripture-blocks,
-  .paginated-turn-snapshot .scripture-blocks {
-    padding-left: max(32px, 2.55em);
-    padding-right: 22px;
-  }
+  padding-left: var(--pag-col-pad-left, 16px);
+  padding-right: 0;
 }
 
 .paginated-sheet__folio {

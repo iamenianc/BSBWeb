@@ -176,6 +176,12 @@ export function ScrollReader({
   const isPaginated = settings.readingMode === 'PAGINATED';
   const { isPhonePortrait, isPhoneLandscape } = useViewportFlags();
   const isPhone = isPhonePortrait || isPhoneLandscape;
+  const marginNumeralFloor =
+    settings.chapterNumeralStyle === 'MARGIN'
+      ? Math.round(settings.fontSizeSp * (isPhonePortrait ? 2.55 : 2.8))
+      : 0;
+  // Reserve only the per-column inset needed for margin numerals or left highlight bars.
+  const pagColPadLeft = Math.max(16, marginNumeralFloor);
   const effectiveLoadedBooks = useMemo(
     () => (loadedBooks.length > 0 ? loadedBooks : [bookContent]),
     [loadedBooks, bookContent],
@@ -240,6 +246,7 @@ export function ScrollReader({
     hasPrevBook,
     hasNextBook,
     settings,
+    pagColPadLeft,
     isTerminalTyping: palette.theme === 'TERMINAL_GREEN' && settings.fontChoice === 'TERMINAL_MONO',
     notesCount: archive.notes.length,
     collapsedNotes,
@@ -615,11 +622,9 @@ export function ScrollReader({
     isPhonePortrait ? 26 : 36,
     Math.round(settings.marginScale * (isPhonePortrait ? 26 : 48)),
   );
-  const marginNumeralFloor =
-    settings.chapterNumeralStyle === 'MARGIN'
-      ? Math.round(settings.fontSizeSp * (isPhonePortrait ? 2.55 : 2.8))
-      : 0;
   const scrollPadLeft = Math.max(scrollPadX, marginNumeralFloor);
+  const pagPadLeft = Math.max(0, pagPadX - pagColPadLeft);
+  const pagPadRight = isPhonePortrait ? Math.max(14, pagPadX) : pagPadX;
   const padY = Math.round(
     settings.marginScale * (isPhonePortrait ? 34 : isPhoneLandscape ? 3 : 44),
   );
@@ -680,13 +685,18 @@ export function ScrollReader({
           <div
             ref={sheetRef}
             className="paginated-sheet"
-            style={{
-              maxWidth: isTwoCol ? `min(100%, ${widthPct}vw)` : `min(100%, ${Math.max(55, widthPct)}vw)`,
-              paddingTop: pagPadTop,
-              paddingBottom: pagPadBottom,
-              paddingLeft: `${pagPadX}px`,
-              paddingRight: `${pagPadX}px`,
-            }}
+            style={
+              {
+                maxWidth: isTwoCol
+                  ? `min(100%, ${widthPct}vw)`
+                  : `min(100%, ${Math.max(55, widthPct)}vw)`,
+                paddingTop: pagPadTop,
+                paddingBottom: pagPadBottom,
+                paddingLeft: `${pagPadLeft}px`,
+                paddingRight: `${pagPadRight}px`,
+                '--pag-col-pad-left': `${pagColPadLeft}px`,
+              } as React.CSSProperties
+            }
           >
             <div ref={pagViewportRef} className="paginated-viewport">
               <div
