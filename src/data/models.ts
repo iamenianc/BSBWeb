@@ -410,10 +410,10 @@ export const MIN_FONT_SIZE_SP = 11;
 export const MAX_FONT_SIZE_SP = 64;
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
-  theme: 'WARM_CREAM',
-  followSystemTheme: true,
+  theme: 'DARK_BLUE',
+  followSystemTheme: false,
   preferredLightTheme: 'WARM_CREAM',
-  preferredDarkTheme: 'SOFT_CHARCOAL',
+  preferredDarkTheme: 'DARK_BLUE',
   fontChoice: 'SOURCE_SERIF_4',
   fontSizeSp: 19,
   lineHeightMultiplier: 1.62,

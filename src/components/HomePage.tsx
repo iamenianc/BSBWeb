@@ -134,7 +134,7 @@ export function HomePage({
         <header className="home-topbar">
           <div className="home-brand">
             <h1 id="home-heading" className="home-brand__label" tabIndex={-1}>
-              Student’s Bible
+              The Student’s Bible Web App
             </h1>
           </div>
 

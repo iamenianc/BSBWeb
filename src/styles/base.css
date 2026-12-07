@@ -1,19 +1,19 @@
 ﻿/* ---------------- Design Tokens & Base ---------------- */
 
 :root {
-  color-scheme: light dark;
-  --bsb-paper: #f6f1e6;
-  --bsb-desk: #e6ddd0;
-  --bsb-surface: #ede6d6;
-  --bsb-surface-subtle: #f1ebdd;
-  --bsb-ink: #231f1a;
-  --bsb-ink-secondary: #665d50;
-  --bsb-ink-muted: #8a8070;
-  --bsb-hairline: #dad0bc;
-  --bsb-accent: #8a3b2c;
-  --bsb-accent-subtle: rgba(138, 59, 44, 0.12);
-  --bsb-selection: rgba(138, 59, 44, 0.22);
-  --bsb-gold: #b68d40;
+  color-scheme: dark;
+  --bsb-paper: #131a24;
+  --bsb-desk: #0b1017;
+  --bsb-surface: #1b2432;
+  --bsb-surface-subtle: #17202c;
+  --bsb-ink: #e2e6ec;
+  --bsb-ink-secondary: #9aa7b8;
+  --bsb-ink-muted: #707d8f;
+  --bsb-hairline: #2a3648;
+  --bsb-accent: #dc8675;
+  --bsb-accent-subtle: rgba(220, 134, 117, 0.15);
+  --bsb-selection: rgba(220, 134, 117, 0.23);
+  --bsb-gold: #c8a96a;
   --bsb-font: "BSB Source Serif 4", Georgia, serif;
   --bsb-reader-font: 'BSB Literata', Georgia, serif;
 
