@@ -330,6 +330,7 @@ export interface ReaderSettings {
   chapterNumeralStyle: ChapterNumeralStyle;
   codexZoom: number;
   pageTurnAnimations: boolean;
+  terminalTypingSpeed: number;
   pickerTestamentFilter: TestamentFilter;
   searchScope: SearchScopeFilter;
   archiveTab: ArchiveTab;
@@ -426,6 +427,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   chapterNumeralStyle: 'MARGIN',
   codexZoom: 1.0,
   pageTurnAnimations: true,
+  terminalTypingSpeed: 100,
   pickerTestamentFilter: 'ALL',
   searchScope: 'ALL',
   archiveTab: 'HIGHLIGHTS',

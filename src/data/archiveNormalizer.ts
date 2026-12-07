@@ -343,6 +343,12 @@ export function normalizeArchive(raw: unknown): WebUserArchive {
         typeof rawSettings.pageTurnAnimations === 'boolean'
           ? rawSettings.pageTurnAnimations
           : DEFAULT_SETTINGS.pageTurnAnimations,
+      terminalTypingSpeed: clampNumber(
+        rawSettings.terminalTypingSpeed,
+        1,
+        100,
+        DEFAULT_SETTINGS.terminalTypingSpeed,
+      ),
       pickerTestamentFilter:
         rawSettings.pickerTestamentFilter === 'OT' || rawSettings.pickerTestamentFilter === 'NT'
           ? rawSettings.pickerTestamentFilter

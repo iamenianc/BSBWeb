@@ -580,6 +580,67 @@ export function DisplaySettingsDialog({
               <span>Page animations</span>
             </label>
 
+            {settings.pageTurnAnimations &&
+              activePalette.theme === 'TERMINAL_GREEN' &&
+              settings.fontChoice === 'TERMINAL_MONO' && (
+                <div className="preferred-theme-pair">
+                  <div className="slider-control">
+                    <div className="slider-control__head">
+                      <span>Typing Speed</span>
+                      <span className="slider-control__val">
+                        {settings.terminalTypingSpeed <= 20
+                          ? `Slow (${settings.terminalTypingSpeed}%)`
+                          : settings.terminalTypingSpeed >= 95
+                            ? `Max (${settings.terminalTypingSpeed}%)`
+                            : `${settings.terminalTypingSpeed}%`}
+                      </span>
+                    </div>
+                    <div className="slider-control__track">
+                      <button
+                        type="button"
+                        className="editorial-btn editorial-btn--compact stepper-btn"
+                        aria-label="Decrease typing speed"
+                        onClick={() =>
+                          onUpdate((s) => ({
+                            ...s,
+                            terminalTypingSpeed: Math.max(1, s.terminalTypingSpeed - 5),
+                          }))
+                        }
+                      >
+                        −
+                      </button>
+                      <input
+                        type="range"
+                        aria-label="Terminal typing animation speed"
+                        min={1}
+                        max={100}
+                        step={1}
+                        value={settings.terminalTypingSpeed}
+                        onChange={(e) =>
+                          onUpdate((s) => ({
+                            ...s,
+                            terminalTypingSpeed: Number(e.target.value),
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="editorial-btn editorial-btn--compact stepper-btn"
+                        aria-label="Increase typing speed"
+                        onClick={() =>
+                          onUpdate((s) => ({
+                            ...s,
+                            terminalTypingSpeed: Math.min(100, s.terminalTypingSpeed + 5),
+                          }))
+                        }
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
             {reducedMotion && <p className="settings-note">Reduced motion active</p>}
           </div>
           <div className="settings-section">

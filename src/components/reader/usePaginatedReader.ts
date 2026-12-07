@@ -549,6 +549,7 @@ export function usePaginatedReader({
         colGap,
         isTwoCol,
         variant: isTerminalTyping ? 'TERMINAL' : 'BOOK',
+        terminalTypingSpeed: settings.terminalTypingSpeed,
       });
       if (!controller) return;
       const cleanup = () => {
@@ -561,7 +562,14 @@ export function usePaginatedReader({
       cancelBookTurnRef.current = cleanup;
       pendingBackFillRef.current = controller.fillBackFaces;
     },
-    [colGap, colWidth, isTwoCol, isTerminalTyping, settings.pageTurnAnimations],
+    [
+      colGap,
+      colWidth,
+      isTwoCol,
+      isTerminalTyping,
+      settings.pageTurnAnimations,
+      settings.terminalTypingSpeed,
+    ],
   );
 
   useLayoutEffect(() => {

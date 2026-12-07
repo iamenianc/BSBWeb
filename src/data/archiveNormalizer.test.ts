@@ -53,9 +53,24 @@ describe('archiveNormalizer', () => {
       normalizeArchive({ settings: { fontChoice: 'GEOMETRIC_SANS' } }).settings.fontChoice,
     ).toBe('GEOMETRIC_SANS');
     expect(
-      normalizeArchive({ settings: { fontChoice: 'TERMINAL_MONO', theme: 'TERMINAL_GREEN' } })
-        .settings,
-    ).toMatchObject({ fontChoice: 'TERMINAL_MONO', theme: 'TERMINAL_GREEN' });
+      normalizeArchive({
+        settings: {
+          fontChoice: 'TERMINAL_MONO',
+          theme: 'TERMINAL_GREEN',
+          terminalTypingSpeed: 25,
+        },
+      }).settings,
+    ).toMatchObject({
+      fontChoice: 'TERMINAL_MONO',
+      theme: 'TERMINAL_GREEN',
+      terminalTypingSpeed: 25,
+    });
+    expect(
+      normalizeArchive({ settings: { terminalTypingSpeed: 999 } }).settings.terminalTypingSpeed,
+    ).toBe(100);
+    expect(
+      normalizeArchive({ settings: { terminalTypingSpeed: -5 } }).settings.terminalTypingSpeed,
+    ).toBe(1);
     expect(
       normalizeArchive({ settings: { fontChoice: 'UNKNOWN_FONT' } }).settings.fontChoice,
     ).toBe(DEFAULT_SETTINGS.fontChoice);

@@ -9,6 +9,7 @@ export interface BookPageTurnParams {
   colGap: number;
   isTwoCol: boolean;
   variant?: PageTurnAnimationVariant;
+  terminalTypingSpeed?: number;
 }
 
 export interface BookPageTurnController {
@@ -106,6 +107,7 @@ function runTerminalTypingPageTurn({
   flow,
   stage,
   isTwoCol,
+  terminalTypingSpeed = 100,
 }: BookPageTurnParams): BookPageTurnController | null {
   const W = vp.clientWidth;
   const H = vp.clientHeight;
@@ -165,10 +167,13 @@ function runTerminalTypingPageTurn({
     const fontSizePx = Math.max(12, parseFloat(flow.style.fontSize) || 19);
     const charStepPx = Math.max(6, fontSizePx * 0.6);
 
-    // Weight each line's typing duration by its width plus a small carriage-return beat
+    // Exponential speed spectrum: 100 = crisp max (~40ms/line), 50 = ~160ms/line, 1 = slow manual (~640ms/line)
+    const clampedSpeed = Math.max(1, Math.min(100, terminalTypingSpeed));
+    const slowness = (100 - clampedSpeed) / 99;
+    const msPerLine = 40 * Math.pow(16, slowness);
     const totalWeight = lines.reduce((sum, ln) => sum + Math.max(24, ln.width) + 18, 0);
-    const totalTypingMs = Math.max(520, Math.min(960, lines.length * 42));
-    const cursorHoldMs = 95;
+    const totalTypingMs = Math.max(480, lines.length * msPerLine);
+    const cursorHoldMs = Math.round(95 + slowness * 220);
 
     const schedule: Array<{
       line: TerminalLineBox;
@@ -268,7 +273,7 @@ function runTerminalTypingPageTurn({
     };
 
     rafId = requestAnimationFrame(tick);
-    timerId = window.setTimeout(cleanup, totalTypingMs + cursorHoldMs + 180);
+    timerId = window.setTimeout(cleanup, totalTypingMs + cursorHoldMs + 250);
   };
 
   return { cancel: cleanup, fillBackFaces };
