@@ -138,9 +138,10 @@
 }
 
 .word-fade-token {
-  display: inline-block;
+  position: absolute;
+  white-space: pre;
   transform-origin: center 65%;
-  will-change: opacity, transform, filter;
+  will-change: opacity, transform;
   animation-name: bsb-word-fade;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   animation-fill-mode: both;
@@ -149,13 +150,11 @@
 @keyframes bsb-word-fade {
   from {
     opacity: 0;
-    transform: scale(0.84);
-    filter: blur(1.5px);
+    transform: scale(0.86);
   }
   to {
     opacity: 1;
     transform: scale(1);
-    filter: blur(0);
   }
 }
 
@@ -561,27 +560,6 @@
   border-left: 3px solid var(--bsb-accent);
   padding-left: 12px;
   margin-left: -15px;
-}
-
-.chapter-numeral--margin {
-  position: absolute;
-  right: calc(100% + 0.36em);
-  top: -0.04em;
-  text-align: right;
-  font-size: 1.45em;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: lining-nums;
-  white-space: nowrap;
-  color: var(--bsb-accent);
-  user-select: none;
-}
-
-@media (max-width: 680px) {
-  .chapter-numeral--margin {
-    right: calc(100% + 0.3em);
-    font-size: 1.3em;
-  }
 }
 
 .chapter-numeral--drop {

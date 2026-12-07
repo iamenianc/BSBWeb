@@ -3,7 +3,6 @@ import {
   type ActiveTextSelection,
   type BlockEntity,
   type BookContent,
-  type ChapterNumeralStyle,
   type HighlightColorKey,
   type HighlightItem,
   POETRY_STYLES,
@@ -45,15 +44,13 @@ function resolveChapterLayoutInfo(bc: BookContent, chapterNumber: number, blocks
       !POETRY_STYLES.has(firstScriptureBlock.style) &&
       !PROSE_NUMERAL_EXCLUDED_STYLES.has(firstScriptureBlock.style),
   );
-  const showMarginNumeral = Boolean(!isPoetryBook && !singleChapter);
-  const showPoetryHeading = isPoetryBook;
+  const showPoetryHeading = isPoetryBook || (!singleChapter && !allowDropCap);
   const poetryHeadingText =
     code === 'PSA' ? `PSALM ${chapterNumber}` : `CHAPTER ${chapterNumber}`;
 
   return {
     firstScriptureBlockId: firstScriptureBlock?.id ?? null,
     allowDropCap,
-    showMarginNumeral,
     showPoetryHeading,
     poetryHeadingText,
   };
@@ -98,7 +95,6 @@ export interface ChapterSectionProps {
     bookName: string,
     anchor: { left: number; top: number; bottom: number },
   ) => void;
-  chapterNumeralStyle: ChapterNumeralStyle;
   highlightPalette: Record<HighlightColorKey, HighlightPigment>;
   arrivalFlashRange?: { startVerse: number; endVerse: number; nonce: number } | null;
   disableSingleTapWordSelect?: boolean;
@@ -145,7 +141,6 @@ export const ChapterSection = memo(function ChapterSection({
   activeSectionSummaryId = null,
   onToggleSectionSummary,
   onOpenSectionSummary,
-  chapterNumeralStyle,
   highlightPalette,
   arrivalFlashRange = null,
   disableSingleTapWordSelect = false,
@@ -161,7 +156,7 @@ export const ChapterSection = memo(function ChapterSection({
 }: ChapterSectionProps) {
   const blocksList = bc.blocksForChapter(chapterNum);
   const chInfo = resolveChapterLayoutInfo(bc, chapterNum, blocksList);
-  const useDropCap = chapterNumeralStyle === 'DROP' && chInfo.allowDropCap;
+  const useDropCap = chInfo.allowDropCap;
   const headingHoverTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -320,8 +315,6 @@ export const ChapterSection = memo(function ChapterSection({
         }
 
         const isFirstScriptureBlock = block.id === chInfo.firstScriptureBlockId;
-        const showMarginNumeralOnThisBlock =
-          isFirstScriptureBlock && !useDropCap && chInfo.showMarginNumeral;
         const dropCapNum = isFirstScriptureBlock && useDropCap ? chapterNum : undefined;
 
         const blockSegs = bc.segmentsByBlock.get(block.id) ?? [];
@@ -360,12 +353,6 @@ export const ChapterSection = memo(function ChapterSection({
               className={`scripture-block-row ${leftBarColor ? 'has-left-bar' : ''}`}
               style={leftBarColor ? { borderLeftColor: leftBarColor } : undefined}
             >
-              {showMarginNumeralOnThisBlock && (
-                <span className="chapter-numeral--margin" aria-hidden="true">
-                  {chapterNum}
-                </span>
-              )}
-
               <p className={`scripture-block style-${block.style} ${isPoetry ? 'is-poetry' : 'is-prose'}`}>
                 {renderBlock(block, dropCapNum)}
               </p>

@@ -1,7 +1,6 @@
 import {
   type BookmarkItem,
   type CanonOrder,
-  type ChapterNumeralStyle,
   type CopyFormat,
   DEFAULT_ARCHIVE,
   DEFAULT_SETTINGS,
@@ -52,7 +51,6 @@ const VALID_COPY_FORMATS = new Set<CopyFormat>([
   'PLAIN_PROSE',
   'WITH_VERSE_NUMBERS',
 ]);
-const VALID_CHAPTER_STYLES = new Set<ChapterNumeralStyle>(['MARGIN', 'DROP']);
 const VALID_PAGE_ANIMATION_STYLES = new Set<PageAnimationStyle>([
   'WORD_FADE',
   'BOOK',
@@ -346,11 +344,6 @@ export function normalizeArchive(raw: unknown): WebUserArchive {
       ),
       canonOrder: pickEnum(rawSettings.canonOrder, VALID_CANONS, DEFAULT_SETTINGS.canonOrder),
       copyFormat: pickEnum(rawSettings.copyFormat, VALID_COPY_FORMATS, DEFAULT_SETTINGS.copyFormat),
-      chapterNumeralStyle: pickEnum(
-        rawSettings.chapterNumeralStyle,
-        VALID_CHAPTER_STYLES,
-        DEFAULT_SETTINGS.chapterNumeralStyle,
-      ),
       codexZoom: clampNumber(rawSettings.codexZoom, 0.85, 1.85, DEFAULT_SETTINGS.codexZoom, 2),
       pageTurnAnimations:
         typeof rawSettings.pageTurnAnimations === 'boolean'

@@ -423,7 +423,6 @@ export function useScrollModeReader({
     settings.showSectionHeadings,
     settings.showVerseNumbers,
     settings.justifyText,
-    settings.chapterNumeralStyle,
     isPhonePortrait,
     isPhoneLandscape,
     updateVisibleScrollSpan,

@@ -568,7 +568,6 @@ export function usePaginatedReader({
     settings.showSectionHeadings,
     settings.showVerseNumbers,
     settings.justifyText,
-    settings.chapterNumeralStyle,
     notesCount,
     collapsedNotes,
     isPhonePortrait,

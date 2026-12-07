@@ -176,12 +176,8 @@ export function ScrollReader({
   const isPaginated = settings.readingMode === 'PAGINATED';
   const { isPhonePortrait, isPhoneLandscape } = useViewportFlags();
   const isPhone = isPhonePortrait || isPhoneLandscape;
-  const marginNumeralFloor =
-    settings.chapterNumeralStyle === 'MARGIN'
-      ? Math.round(settings.fontSizeSp * (isPhonePortrait ? 2.55 : 2.8))
-      : 0;
-  // Reserve only the per-column inset needed for margin numerals or left highlight bars.
-  const pagColPadLeft = Math.max(16, marginNumeralFloor);
+  // Reserve the per-column inset needed for left highlight bars.
+  const pagColPadLeft = 16;
   const effectiveLoadedBooks = useMemo(
     () => (loadedBooks.length > 0 ? loadedBooks : [bookContent]),
     [loadedBooks, bookContent],
@@ -506,7 +502,6 @@ export function ScrollReader({
         activeSectionSummaryId={activeSectionSummary?.blockId ?? null}
         onToggleSectionSummary={handleToggleSectionSummary}
         onOpenSectionSummary={handleOpenSectionSummary}
-        chapterNumeralStyle={settings.chapterNumeralStyle}
         highlightPalette={palette.highlights}
         arrivalFlashRange={
           arrivalFlash &&
@@ -621,7 +616,7 @@ export function ScrollReader({
     isPhonePortrait ? 26 : 36,
     Math.round(settings.marginScale * (isPhonePortrait ? 26 : 48)),
   );
-  const scrollPadLeft = Math.max(scrollPadX, marginNumeralFloor);
+  const scrollPadLeft = scrollPadX;
   const pagPadLeft = Math.max(0, pagPadX - pagColPadLeft);
   const pagPadRight = isPhonePortrait ? Math.max(14, pagPadX) : pagPadX;
   const padY = Math.round(

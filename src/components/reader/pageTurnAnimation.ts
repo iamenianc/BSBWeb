@@ -365,16 +365,14 @@ function extractVisibleSnapshot(
 
 /**
  * Word-by-word back-to-foreground fade-in reveal.
- * Clones the visible page onto `stage` (leaving React's DOM untouched), wraps each word in a
- * GPU-animated inline-block token, and fades each word in from background to foreground
- * (scale + opacity + soft focus) in left-to-right reading order.
+ * Pre-measures every visible word's exact final typeset coordinates directly from the
+ * committed `flow` DOM before starting the animation, then places each word at its locked
+ * `(left, top)` position on `stage` so typesetting never reflows or snaps during or after fade-in.
  */
 function runWordFadePageTurn({
   viewport: vp,
   flow,
   stage,
-  colWidth,
-  colGap,
   isTwoCol,
   wordFadeSpeed = 70,
 }: BookPageTurnParams): BookPageTurnController | null {
@@ -408,120 +406,151 @@ function runWordFadePageTurn({
 
   const fillBackFaces = () => {
     if (cancelled) return;
-    const host = document.createElement('div');
-    host.className = 'word-fade-host';
-    const snapshot = extractVisibleSnapshot(vp, flow, colWidth, colGap);
-    host.appendChild(snapshot);
-
-    // Wrap every non-whitespace word in the cloned snapshot into a `.word-fade-token` span
-    const textNodes: Text[] = [];
-    const walker = document.createTreeWalker(snapshot, NodeFilter.SHOW_TEXT);
-    let n = walker.nextNode();
-    while (n) {
-      if (n.nodeValue && n.nodeValue.trim().length > 0) {
-        textNodes.push(n as Text);
-      }
-      n = walker.nextNode();
-    }
-
-    const tokenSpans: HTMLSpanElement[] = [];
-    for (const tn of textNodes) {
-      const value = tn.nodeValue;
-      if (!value) continue;
-      const parts = value.split(/(\s+)/);
-      if (parts.length === 0) continue;
-      const frag = document.createDocumentFragment();
-      for (const part of parts) {
-        if (!part) continue;
-        if (/^\s+$/.test(part)) {
-          frag.appendChild(document.createTextNode(part));
-        } else {
-          const span = document.createElement('span');
-          span.textContent = part;
-          // Keep hidden until measured as visible on this spread
-          span.style.display = 'inline-block';
-          span.style.opacity = '0';
-          frag.appendChild(span);
-          tokenSpans.push(span);
-        }
-      }
-      tn.parentNode?.replaceChild(frag, tn);
-    }
-
-    if (tokenSpans.length === 0) {
-      cleanup();
-      return;
-    }
-
-    // Mount so we can measure visible token coordinates in exact reading order
-    stage.replaceChildren(host);
-    const hostRect = host.getBoundingClientRect();
+    const vpRect = vp.getBoundingClientRect();
     const halfW = Math.round(W / 2);
 
-    interface MeasuredToken {
-      el: HTMLSpanElement;
+    interface PositionedWord {
+      text: string;
       col: 0 | 1;
       left: number;
       top: number;
       height: number;
+      parent: Element;
     }
 
-    const visibleTokens: MeasuredToken[] = [];
-    for (const el of tokenSpans) {
-      const r = el.getBoundingClientRect();
-      if (r.width < 0.5 || r.height < 0.5) continue;
-      if (
-        r.right <= hostRect.left + 0.5 ||
-        r.left >= hostRect.right - 0.5 ||
-        r.bottom <= hostRect.top + 0.5 ||
-        r.top >= hostRect.bottom - 0.5
-      ) {
-        continue;
+    const words: PositionedWord[] = [];
+    const range = document.createRange();
+    const walker = document.createTreeWalker(flow, NodeFilter.SHOW_TEXT);
+    const wordRe = /\S+/g;
+
+    let node = walker.nextNode();
+    while (node) {
+      const text = node.nodeValue;
+      const parent = node.parentElement;
+      if (text && parent && text.trim().length > 0) {
+        range.selectNodeContents(node);
+        const nodeRect = range.getBoundingClientRect();
+        if (
+          nodeRect.width > 0.5 &&
+          nodeRect.height > 0.5 &&
+          nodeRect.right > vpRect.left + 0.5 &&
+          nodeRect.left < vpRect.right - 0.5 &&
+          nodeRect.bottom > vpRect.top + 0.5 &&
+          nodeRect.top < vpRect.bottom - 0.5
+        ) {
+          wordRe.lastIndex = 0;
+          let match = wordRe.exec(text);
+          while (match) {
+            range.setStart(node, match.index);
+            range.setEnd(node, match.index + match[0].length);
+            const rects = range.getClientRects();
+            const firstRect = rects.length > 0 ? rects[0] : null;
+            if (
+              firstRect &&
+              firstRect.width > 0.5 &&
+              firstRect.height > 0.5 &&
+              firstRect.right > vpRect.left + 0.5 &&
+              firstRect.left < vpRect.right - 0.5 &&
+              firstRect.bottom > vpRect.top + 0.5 &&
+              firstRect.top < vpRect.bottom - 0.5
+            ) {
+              const left = firstRect.left - vpRect.left;
+              const top = firstRect.top - vpRect.top;
+              const col: 0 | 1 = isTwoCol && left >= halfW - 4 ? 1 : 0;
+              words.push({
+                text: match[0],
+                col,
+                left,
+                top,
+                height: firstRect.height,
+                parent,
+              });
+            }
+            match = wordRe.exec(text);
+          }
+        }
       }
-      const left = r.left - hostRect.left;
-      const top = r.top - hostRect.top;
-      const col: 0 | 1 = isTwoCol && left >= halfW - 4 ? 1 : 0;
-      visibleTokens.push({ el, col, left, top, height: r.height });
+      node = walker.nextNode();
     }
 
-    if (visibleTokens.length === 0) {
+    if (words.length === 0) {
       cleanup();
       return;
     }
 
     // Group into visual lines per column and sort in reading order (col 0 top->bottom left->right, then col 1)
-    const lines: Array<{ col: 0 | 1; top: number; tokens: MeasuredToken[] }> = [];
-    for (const tk of visibleTokens) {
-      const tol = Math.max(6, tk.height * 0.45);
-      let line = lines.find((ln) => ln.col === tk.col && Math.abs(ln.top - tk.top) <= tol);
+    const lines: Array<{ col: 0 | 1; top: number; words: PositionedWord[] }> = [];
+    for (const w of words) {
+      const tol = Math.max(6, w.height * 0.45);
+      let line = lines.find((ln) => ln.col === w.col && Math.abs(ln.top - w.top) <= tol);
       if (!line) {
-        line = { col: tk.col, top: tk.top, tokens: [] };
+        line = { col: w.col, top: w.top, words: [] };
         lines.push(line);
       } else {
-        line.top = Math.min(line.top, tk.top);
+        line.top = Math.min(line.top, w.top);
       }
-      line.tokens.push(tk);
+      line.words.push(w);
     }
-
     lines.sort((a, b) => (a.col !== b.col ? a.col - b.col : a.top - b.top));
 
+    // Exponential speed curve:
+    // 100% (Max) -> 1.0ms/word & 90ms fade (near-instant ~250-350ms total)
+    // 70%  (Def) -> ~4.3ms/word & 166ms fade
+    // 1%   (Min) -> 120ms/word & 340ms fade
     const clampedSpeed = Math.max(1, Math.min(100, wordFadeSpeed));
     const slowness = (100 - clampedSpeed) / 99;
-    const staggerMs = 6 * Math.pow(25, slowness); // 6ms at 100%, ~16ms at 70%, 150ms at 1%
-    const fadeMs = Math.round(180 + slowness * 200); // 180ms at 100%, ~240ms at 70%, 380ms at 1%
+    const staggerMs = 1.0 * Math.pow(120, slowness);
+    const fadeMs = Math.round(90 + slowness * 250);
+
+    // Cache computed typography per parent element so style lookup happens once per span/block
+    const styleCache = new Map<Element, string>();
+    const getParentStyleCss = (el: Element): string => {
+      const cached = styleCache.get(el);
+      if (cached !== undefined) return cached;
+      const cs = getComputedStyle(el);
+      const parts = [
+        `font-family:${cs.fontFamily}`,
+        `font-size:${cs.fontSize}`,
+        `font-weight:${cs.fontWeight}`,
+        `font-style:${cs.fontStyle}`,
+        `font-variant:${cs.fontVariant}`,
+        `letter-spacing:${cs.letterSpacing}`,
+        `text-transform:${cs.textTransform}`,
+        `color:${cs.color}`,
+      ];
+      if (cs.textDecorationLine && cs.textDecorationLine !== 'none') {
+        parts.push(`text-decoration:${cs.textDecoration}`);
+      }
+      if (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') {
+        parts.push(`background-color:${cs.backgroundColor}`);
+      }
+      if (cs.borderBottomWidth && cs.borderBottomWidth !== '0px') {
+        parts.push(`border-bottom:${cs.borderBottom}`);
+      }
+      const css = parts.join(';');
+      styleCache.set(el, css);
+      return css;
+    };
+
+    const host = document.createElement('div');
+    host.className = 'word-fade-host';
+    const frag = document.createDocumentFragment();
 
     let wordIdx = 0;
     for (const ln of lines) {
-      ln.tokens.sort((a, b) => a.left - b.left);
-      for (const tk of ln.tokens) {
-        tk.el.className = 'word-fade-token';
-        tk.el.style.display = '';
-        tk.el.style.opacity = '';
-        tk.el.style.animationDuration = `${fadeMs}ms`;
-        tk.el.style.animationDelay = `${Math.round(wordIdx * staggerMs)}ms`;
+      ln.words.sort((a, b) => a.left - b.left);
+      for (const w of ln.words) {
+        const span = document.createElement('span');
+        span.className = 'word-fade-token';
+        span.textContent = w.text;
+        span.style.cssText = `${getParentStyleCss(w.parent)};left:${w.left}px;top:${w.top}px;line-height:${w.height}px;animation-duration:${fadeMs}ms;animation-delay:${Math.round(wordIdx * staggerMs)}ms;`;
+        frag.appendChild(span);
         wordIdx += 1;
       }
     }
+
+    host.appendChild(frag);
+    stage.replaceChildren(host);
 
     const totalDurationMs = Math.round((Math.max(1, wordIdx) - 1) * staggerMs) + fadeMs;
     timerId = window.setTimeout(cleanup, totalDurationMs + 80);

@@ -2,7 +2,6 @@
 import {
   MAX_FONT_SIZE_SP,
   MIN_FONT_SIZE_SP,
-  type ChapterNumeralStyle,
   type CopyFormat,
   type FontCategory,
   type PageAnimationStyle,
@@ -744,27 +743,6 @@ export function DisplaySettingsDialog({
                   type="button"
                   className={`editorial-btn editorial-btn--compact ${settings.readingMode === mode ? 'is-active' : ''}`}
                   onClick={() => onUpdate((s) => ({ ...s, readingMode: mode }))}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="settings-section">
-            <h2 className="settings-label">Chapter Numerals</h2>
-            <div className="segmented-group">
-              {(
-                [
-                  ['MARGIN', 'Margin'],
-                  ['DROP', 'Drop Cap'],
-                ] as Array<[ChapterNumeralStyle, string]>
-              ).map(([st, label]) => (
-                <button
-                  key={st}
-                  type="button"
-                  className={`editorial-btn editorial-btn--compact ${settings.chapterNumeralStyle === st ? 'is-active' : ''}`}
-                  onClick={() => onUpdate((s) => ({ ...s, chapterNumeralStyle: st }))}
                 >
                   {label}
                 </button>
