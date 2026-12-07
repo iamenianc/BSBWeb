@@ -621,16 +621,16 @@ export function ScrollReader({
       : 0;
   const scrollPadLeft = Math.max(scrollPadX, marginNumeralFloor);
   const padY = Math.round(
-    settings.marginScale * (isPhonePortrait ? 34 : isPhoneLandscape ? 6 : 44),
+    settings.marginScale * (isPhonePortrait ? 34 : isPhoneLandscape ? 3 : 44),
   );
   const pagPadTop = isPhonePortrait
     ? `calc(env(safe-area-inset-top) + ${padY}px)`
-    : `max(${(isPhoneLandscape ? 8 : 24) + padY}px, env(safe-area-inset-top))`;
+    : `max(${(isPhoneLandscape ? 2 : 24) + padY}px, env(safe-area-inset-top))`;
   const pagPadBottom = isPhonePortrait
     ? `calc(env(safe-area-inset-bottom) + ${padY}px)`
-    : `max(${(isPhoneLandscape ? 8 : 24) + padY}px, env(safe-area-inset-bottom))`;
+    : `max(${(isPhoneLandscape ? 2 : 24) + padY}px, env(safe-area-inset-bottom))`;
   const scrollPadTop = (isPhonePortrait ? 12 : isPhoneLandscape ? 2 : 8) + padY;
-  const scrollPadBottom = (isPhonePortrait ? 20 : isPhoneLandscape ? 6 : 18) + padY;
+  const scrollPadBottom = (isPhonePortrait ? 20 : isPhoneLandscape ? 4 : 18) + padY;
   const isSelBookmarked = activeSelection
     ? archive.bookmarks.some(
         (b) =>

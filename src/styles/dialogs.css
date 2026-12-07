@@ -564,17 +564,6 @@ dialog::backdrop {
   justify-content: center;
 }
 
-.large-print-tag {
-  margin-left: 8px;
-  font-style: normal;
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 1px 5px;
-  border: 1px solid var(--bsb-accent);
-  color: var(--bsb-accent);
-}
-
 .preferred-theme-pair {
   display: flex;
   flex-direction: column;

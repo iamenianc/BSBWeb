@@ -48,7 +48,6 @@ export function DisplaySettingsDialog({
   const { isPhonePortrait } = useViewportFlags();
   const reducedMotion = useMediaMatches('(prefers-reduced-motion: reduce)');
   const systemPrefersDark = useMediaMatches('(prefers-color-scheme: dark)');
-  const isLargePrint = settings.fontSizeSp >= 24;
   const [expandedFontCategory, setExpandedFontCategory] = useState<FontCategory | null>(null);
   const [expandedThemeGroup, setExpandedThemeGroup] = useState<'LIGHT' | 'DARK' | null>(null);
   const fontPickerPanelId = useId();
@@ -211,10 +210,7 @@ export function DisplaySettingsDialog({
         <div className="settings-section settings-sliders">
           <div className="slider-control">
             <div className="slider-control__head">
-              <span>
-                Type Size
-                {isLargePrint && <em className="large-print-tag">Large-Print</em>}
-              </span>
+              <span>Type Size</span>
               <span className="slider-control__val">{settings.fontSizeSp} sp</span>
             </div>
             <div className="slider-control__track">
