@@ -362,6 +362,16 @@
   gap: 8px;
 }
 
+.home-panel__eyebrow-row--daily {
+  align-items: center;
+}
+
+.home-panel__eyebrow-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .home-panel__eyebrow {
   font-size: max(0.6875rem, calc(0.71875rem * var(--bsb-home-scale)));
   letter-spacing: 0.14em;
@@ -548,24 +558,22 @@
   gap: 10px;
 }
 
-.home-daily-ref-btn {
+.home-daily-ref-inline {
   appearance: none;
   border: none;
   background: transparent;
-  padding-block: 4px;
-  padding-inline: 0;
+  padding: 0;
+  margin-inline-start: 4px;
   font-family: var(--bsb-font);
   font-size: calc(0.875rem * var(--bsb-home-scale));
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: var(--bsb-accent);
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  white-space: nowrap;
 }
 
-.home-daily-ref-btn:hover {
+.home-daily-ref-inline:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }

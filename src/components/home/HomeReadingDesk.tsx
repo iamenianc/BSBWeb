@@ -5,7 +5,7 @@ import {
   getDayOfYearIndex,
 } from '../../data/homePassages';
 import type { ReaderSettings, WebUserArchive } from '../../data/models';
-import { IconArrowRight, IconBooks, IconCopy, IconShuffle } from '../Icons';
+import { IconArrowRight, IconBooks, IconShuffle } from '../Icons';
 
 interface HomeReadingDeskProps {
   archive: WebUserArchive;
@@ -13,12 +13,16 @@ interface HomeReadingDeskProps {
   hasReadingHistory: boolean;
   onResumeReading: () => void;
   onOpenPassage: (bookId: number, chapter: number, verse?: number) => void;
-  onCopyQuote: (text: string, label: string) => void;
+  onCopyQuote?: (text: string, label: string) => void;
 }
 
 function formatTodayLabel(): string {
   try {
-    return new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' }).format(new Date());
+    return new Intl.DateTimeFormat(undefined, {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date());
   } catch {
     return 'Today';
   }
@@ -34,7 +38,6 @@ export function HomeReadingDesk({
   hasReadingHistory,
   onResumeReading,
   onOpenPassage,
-  onCopyQuote,
 }: HomeReadingDeskProps) {
   const [dailyIdx, setDailyIdx] = useState<number>(() => getDayOfYearIndex());
   const [dailyText, setDailyText] = useState<string | null>(null);
@@ -156,43 +159,10 @@ export function HomeReadingDesk({
     <section className="home-desk" aria-label="Reading desk">
       {/* Top Panel: Passage for Today */}
       <article className="home-panel home-panel--daily">
-        <div className="home-panel__eyebrow-row">
+        <div className="home-panel__eyebrow-row home-panel__eyebrow-row--daily">
           <span className="home-panel__eyebrow">Passage for Today</span>
-          <span className="home-panel__tag">{todayLabel}</span>
-        </div>
-
-        <h2 className="home-panel__heading home-panel__heading--daily">{dailyRef.theme}</h2>
-
-        <blockquote className="home-daily-quote">
-          <p className="home-daily-quote__text">
-            {dailyLoading ? 'Loading passage…' : (dailyText ?? '')}
-          </p>
-        </blockquote>
-
-        <div className="home-daily-footer">
-          <button
-            type="button"
-            className="home-daily-ref-btn"
-            onClick={() => onOpenPassage(dailyRef.bookId, dailyRef.chapter, dailyRef.startVerse)}
-          >
-            <span>{dailyRef.label}</span>
-            <IconArrowRight size={14} />
-          </button>
-
-          <div className="home-daily-tools">
-            <button
-              type="button"
-              className="editorial-btn editorial-btn--compact"
-              disabled={!dailyText}
-              aria-label={`Copy ${dailyRef.label}`}
-              onClick={() => {
-                if (!dailyText) return;
-                onCopyQuote(`“${dailyText}” — ${dailyRef.label} (BSB)`, dailyRef.label);
-              }}
-            >
-              <IconCopy size={13} />
-              <span>Copy</span>
-            </button>
+          <div className="home-panel__eyebrow-tools">
+            <span className="home-panel__tag">{todayLabel}</span>
             <button
               type="button"
               className="editorial-btn editorial-btn--compact"
@@ -204,6 +174,19 @@ export function HomeReadingDesk({
             </button>
           </div>
         </div>
+
+        <blockquote className="home-daily-quote">
+          <p className="home-daily-quote__text">
+            {dailyLoading ? 'Loading passage…' : (dailyText ?? '')}{' '}
+            <button
+              type="button"
+              className="home-daily-ref-inline"
+              onClick={() => onOpenPassage(dailyRef.bookId, dailyRef.chapter, dailyRef.startVerse)}
+            >
+              — {dailyRef.label}
+            </button>
+          </p>
+        </blockquote>
       </article>
 
       {/* Bottom Panel: Resume or Begin Reading */}
