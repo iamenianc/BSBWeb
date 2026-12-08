@@ -252,8 +252,7 @@ export function HomePage({
             variant="inline"
             inputRef={searchInputRef}
             currentBookId={lastRead.bookId ?? 1}
-            currentBookShortName={lastRead.bookName ?? 'Book'}
-            scope={settings.searchScope === 'CURRENT_BOOK' ? 'ALL' : settings.searchScope}
+            scope={settings.searchScope}
             onChangeScope={onChangeSearchScope}
             onOpenResult={(bookId, chapter, verse) => onOpenPassage(bookId, chapter, verse)}
             onOpenBookDetails={onOpenBookDetails}

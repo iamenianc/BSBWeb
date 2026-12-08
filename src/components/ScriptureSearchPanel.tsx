@@ -4,7 +4,7 @@ import type { BookEntity, SearchResultItem, SearchScopeFilter } from '../data/mo
 import type { SearchSortMode } from '../data/searchRanking';
 import { IconSearch } from './Icons';
 
-const SEARCH_GENRES = ['Law', 'History', 'Wisdom', 'Prophets', 'Gospels', 'Epistles'] as const;
+
 
 function highlightMatchedText(text: string, terms: string[]): React.ReactNode {
   const cleanTerms = terms.map((t) => t.trim()).filter((t) => t.length >= 2);
@@ -29,7 +29,6 @@ export interface ScriptureSearchPanelProps {
   inputRef?: RefObject<HTMLInputElement | null>;
   initialQuery?: string;
   currentBookId: number;
-  currentBookShortName: string;
   scope: SearchScopeFilter;
   onChangeScope: (scope: SearchScopeFilter) => void;
   onOpenResult: (bookId: number, chapter: number, verse: number) => void;
@@ -42,7 +41,6 @@ export function ScriptureSearchPanel({
   inputRef,
   initialQuery,
   currentBookId,
-  currentBookShortName,
   scope,
   onChangeScope,
   onOpenResult,
@@ -54,14 +52,12 @@ export function ScriptureSearchPanel({
   const [referenceMatch, setReferenceMatch] = useState<SearchResultItem | null>(null);
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const [matchedTerms, setMatchedTerms] = useState<string[]>([]);
-  const [caseSensitiveLord, setCaseSensitiveLord] = useState(false);
   const [sortMode, setSortMode] = useState<SearchSortMode>('relevance');
-  const [genreFilter, setGenreFilter] = useState<string | null>(null);
-  const [genresOpen, setGenresOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
   const isInline = variant === 'inline';
+  const effectiveScope: SearchScopeFilter = scope === 'CURRENT_BOOK' ? 'ALL' : scope;
 
   useEffect(() => {
     if (active && initialQuery !== undefined) {
@@ -88,9 +84,9 @@ export function ScriptureSearchPanel({
       try {
         const res = await bibleRepo.searchDetailed(
           trimmed,
-          scope,
+          effectiveScope,
           currentBookId,
-          { caseSensitiveLord, genre: genreFilter, sort: sortMode },
+          { sort: sortMode },
           150,
         );
         if (!cancelled) {
@@ -117,7 +113,7 @@ export function ScriptureSearchPanel({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [active, query, scope, currentBookId, caseSensitiveLord, genreFilter, sortMode]);
+  }, [active, query, effectiveScope, currentBookId, sortMode]);
 
   const matchSummary = useMemo(() => {
     const parts: string[] = [];
@@ -133,44 +129,18 @@ export function ScriptureSearchPanel({
     return parts.join(' · ');
   }, [referenceMatch, bookMatches.length, results.length]);
 
-  const placeholder = isInline
-    ? scope === 'OT'
+  const placeholder =
+    effectiveScope === 'OT'
       ? 'Search OT…'
-      : scope === 'NT'
+      : effectiveScope === 'NT'
         ? 'Search NT…'
-        : 'Search Scripture…'
-    : scope === 'CURRENT_BOOK'
-      ? `Search ${currentBookShortName}…`
-      : scope === 'OT'
-        ? 'Search OT…'
-        : scope === 'NT'
-          ? 'Search NT…'
-          : 'Search…';
+        : 'Search Scripture…';
 
   const hasQueryResults = searching || searchError || query.trim().length >= 2;
-  const scopeOptions: Array<[SearchScopeFilter, string]> = isInline
-    ? [
-        ['OT', 'OT'],
-        ['NT', 'NT'],
-      ]
-    : [
-        ['ALL', 'All'],
-        ['OT', 'OT'],
-        ['NT', 'NT'],
-        ['CURRENT_BOOK', currentBookShortName],
-      ];
-
-  const genreButtons = (genres: readonly string[]) =>
-    genres.map((g) => (
-      <button
-        key={g}
-        type="button"
-        className={`editorial-btn editorial-btn--compact ${genreFilter === g ? 'is-active' : ''}`}
-        onClick={() => setGenreFilter((cur) => (cur === g ? null : g))}
-      >
-        {g}
-      </button>
-    ));
+  const scopeOptions: Array<[SearchScopeFilter, string]> = [
+    ['OT', 'OT'],
+    ['NT', 'NT'],
+  ];
 
   return (
     <div className={isInline ? 'home-search-inline' : undefined}>
@@ -233,43 +203,15 @@ export function ScriptureSearchPanel({
               <button
                 key={key}
                 type="button"
-                aria-pressed={scope === key}
-                className={`editorial-btn editorial-btn--compact ${scope === key ? 'is-active' : ''}`}
+                aria-pressed={effectiveScope === key}
+                className={`editorial-btn editorial-btn--compact ${effectiveScope === key ? 'is-active' : ''}`}
                 onClick={() => onChangeScope(key)}
               >
                 {label}
               </button>
             ))}
           </div>
-
-          {!isInline && (
-            <button
-              type="button"
-              aria-pressed={caseSensitiveLord}
-              className={`editorial-btn editorial-btn--compact ${caseSensitiveLord ? 'is-active' : ''}`}
-              onClick={() => setCaseSensitiveLord((v) => !v)}
-              title="Match uppercase LORD (YHWH) vs Lord"
-            >
-              LORD Case
-            </button>
-          )}
-
-          {!isInline && (
-            <button
-              type="button"
-              className={`editorial-btn editorial-btn--compact ${genresOpen || genreFilter ? 'is-active' : ''}`}
-              onClick={() => setGenresOpen((v) => !v)}
-            >
-              {genreFilter ? `Genre: ${genreFilter}` : 'Genre'}
-            </button>
-          )}
         </div>
-
-        {!isInline && genresOpen && (
-          <div className="search-genre-row" role="group" aria-label="Search genre filter">
-            {genreButtons(SEARCH_GENRES)}
-          </div>
-        )}
       </div>
 
       {hasQueryResults && (

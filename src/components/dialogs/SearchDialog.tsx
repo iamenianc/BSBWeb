@@ -8,7 +8,6 @@ interface SearchDialogProps {
   open: boolean;
   initialQuery?: string;
   currentBookId: number;
-  currentBookShortName: string;
   scope: SearchScopeFilter;
   onChangeScope: (scope: SearchScopeFilter) => void;
   onOpenResult: (bookId: number, chapter: number, verse: number) => void;
@@ -20,7 +19,6 @@ export function SearchDialog({
   open,
   initialQuery,
   currentBookId,
-  currentBookShortName,
   scope,
   onChangeScope,
   onOpenResult,
@@ -40,7 +38,6 @@ export function SearchDialog({
         variant="dialog"
         initialQuery={initialQuery}
         currentBookId={currentBookId}
-        currentBookShortName={currentBookShortName}
         scope={scope}
         onChangeScope={onChangeScope}
         onOpenResult={(bookId, chapter, verse) => {

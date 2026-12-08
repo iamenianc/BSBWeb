@@ -532,7 +532,6 @@ export function App() {
         open={searchOpen}
         initialQuery={searchInitialQuery}
         currentBookId={nav.bookContent?.book.id ?? settings.lastRead.bookId ?? 1}
-        currentBookShortName={nav.bookContent?.book.shortName ?? settings.lastRead.bookName ?? 'Book'}
         scope={settings.searchScope}
         onChangeScope={(scope) => updateSettings((s) => ({ ...s, searchScope: scope }))}
         onOpenResult={(bId, ch, v) => nav.navigateTo(bId, ch, v, true)}

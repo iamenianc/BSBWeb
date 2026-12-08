@@ -112,7 +112,7 @@
 - **Books & Chapters Index (`B` / `G`):** Switch between Protestant and Tanakh canon order, filter by OT/NT, view per-book visited-chapter progress, and quick-jump via natural reference parsing (e.g., `Jn 3:16`, `1 Cor 13`, `Ps 23`).
 - **Integrated 1,189-Chapter Scrubber:** Scrub across the whole Bible, OT, NT, or current book directly from the reader dock.
 - **URL Hash Deep Links & Jump History:** Bookmarkable `#BOOK/CH/V` hashes, browser hashchange support, and a persistent dropdown of up to 25 jump-history locations.
-- **Off-Main-Thread Full-Text Search (`/` or `Ctrl+K`):** Web Worker search over `search_verses.tsv` with relevance ranking (exact phrase, word boundaries, term order, brevity), quoted phrases, scope filters (`All`, `OT`, `NT`, `Current Book`), genre filter, case-sensitive `LORD` matching, a result-order toggle (relevance vs canon order), plus direct reference and book-name matches. The Home search band offers a simplified OT/NT scope and the same order toggle.
+- **Off-Main-Thread Full-Text Search (`/` or `Ctrl+K`):** Web Worker search over `search_verses.tsv` with relevance ranking (exact phrase, word boundaries, term order, brevity), quoted phrases, OT/NT scope filter, a result-order toggle (relevance vs canon order), plus direct reference and book-name matches. The Home search band and the reader dialog share the same control set.
 - **Keyboard Shortcuts:** `H` (Home/Index from reader), `B`/`G` (Books), `/` or `Ctrl+K` (Search), `M` (Mode), `T` (Typography/Settings), `A` (Archive), `[`/`]` (Prev/Next chapter), `+`/`-`/`0` (Font size), `Arrow`/`PageUp`/`PageDown`/`Space` (Paginated turns), `Esc` (Dismiss).
 
 ### 4. Study Tools & Apparatus
