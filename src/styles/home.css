@@ -231,6 +231,26 @@
   gap: 10px;
 }
 
+/* Home search option buttons: individual borders, uniform size (no joined pill) */
+.home-search-inline .segmented-group {
+  display: flex;
+  gap: 8px;
+}
+
+.home-search-inline .segmented-group .editorial-btn {
+  border-radius: 6px;
+}
+
+.home-search-inline .segmented-group .editorial-btn + .editorial-btn {
+  margin-left: 0;
+}
+
+.home-search-inline .search-scope-row .editorial-btn--compact,
+.home-search-inline .search-genre-row .editorial-btn--compact {
+  min-width: 54px;
+  justify-content: center;
+}
+
 .home-search-band__field {
   display: flex;
   align-items: center;
