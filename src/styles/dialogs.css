@@ -454,6 +454,21 @@ dialog::backdrop {
   letter-spacing: 0.06em;
 }
 
+.search-sort-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.search-sort-row__label {
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bsb-ink-muted);
+  margin-right: 2px;
+}
+
 .search-hit-mark {
   background: color-mix(in srgb, var(--bsb-accent) 20%, transparent);
   color: var(--bsb-ink);

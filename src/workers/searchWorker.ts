@@ -1,4 +1,10 @@
 import type { SearchVerseRow } from '../data/models';
+import {
+  buildWordBoundaryRegexes,
+  compareCanonOrder,
+  scoreVerseMatch,
+  type SearchSortMode,
+} from '../data/searchRanking';
 
 export interface SearchWorkerRequest {
   id: number;
@@ -7,6 +13,7 @@ export interface SearchWorkerRequest {
   rawTerms: string[];
   scopedBookIds: number[];
   caseSensitiveLord: boolean;
+  sort: SearchSortMode;
   limit: number;
   refTarget: { bookId: number; chapter: number; verse: number } | null;
 }
@@ -34,10 +41,6 @@ function normalizePunctuation(input: string): string {
     .replace(/\u2018|\u2019/g, "'")
     .replace(/\u201C|\u201D/g, '"')
     .replace(/\u2013|\u2014/g, '-');
-}
-
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 async function loadCorpus(url: string): Promise<IndexedVerse[]> {
@@ -115,9 +118,7 @@ self.onmessage = async (event: MessageEvent<SearchWorkerRequest>) => {
       .replace(/"/g, '')
       .trim()
       .toLowerCase();
-    const wordBoundaryRegexes = lowerTerms.map(
-      (term) => new RegExp(`\\b${escapeRegExp(term)}\\b`),
-    );
+    const wordBoundaryRegexes = buildWordBoundaryRegexes(lowerTerms);
 
     const scored: Array<{ row: SearchVerseRow; score: number; order: number }> = [];
 
@@ -146,34 +147,21 @@ self.onmessage = async (event: MessageEvent<SearchWorkerRequest>) => {
       }
       if (!matched) continue;
 
-      // Relevance scoring
-      let score = 0;
-      if (fullPhraseLower.length > 0 && entry.normLower.includes(fullPhraseLower)) {
-        score += 40;
-      }
-      for (let i = 0; i < wordBoundaryRegexes.length; i++) {
-        if (wordBoundaryRegexes[i]!.test(entry.normLower)) {
-          score += 12;
-        }
-      }
-      if (positions.length > 1) {
-        let inOrder = true;
-        for (let i = 1; i < positions.length; i++) {
-          if (positions[i]! < positions[i - 1]!) {
-            inOrder = false;
-            break;
-          }
-        }
-        if (inOrder) score += 15;
-      }
-      // Subtle brevity preference for tighter matches
-      score += Math.max(0, 5 - Math.floor(entry.normLower.length / 80));
+      const score = scoreVerseMatch({
+        normLower: entry.normLower,
+        fullPhraseLower,
+        wordBoundaryRegexes,
+        positions,
+      });
 
       scored.push({ row: entry.row, score, order: entry.order });
     }
 
-    scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.order - b.order));
-    const topRows = scored.slice(0, req.limit).map((s) => s.row);
+    const sorted =
+      req.sort === 'canon'
+        ? scored.sort((a, b) => compareCanonOrder(a.row, b.row))
+        : scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.order - b.order));
+    const topRows = sorted.slice(0, req.limit).map((s) => s.row);
 
     const resp: SearchWorkerResponse = {
       id: req.id,

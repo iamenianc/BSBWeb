@@ -24,6 +24,12 @@ import {
   parseReferenceWithBooks,
 } from './referenceParser';
 import type { SearchWorkerRequest, SearchWorkerResponse } from '../workers/searchWorker';
+import {
+  buildWordBoundaryRegexes,
+  compareCanonOrder,
+  scoreVerseMatch,
+  type SearchSortMode,
+} from './searchRanking';
 
 export { matchBooks };
 
@@ -318,7 +324,7 @@ class BibleRepository {
     rawQuery: string,
     scope: SearchScopeFilter = 'ALL',
     bookIdFilter?: number,
-    options: { caseSensitiveLord?: boolean; genre?: string | null } = {},
+    options: { caseSensitiveLord?: boolean; genre?: string | null; sort?: SearchSortMode } = {},
     limit = 150,
   ): Promise<SearchDetailedResult> {
     const t0 = performance.now();
@@ -368,6 +374,7 @@ class BibleRepository {
       rawTerms,
       scopedBookIds: Array.from(scopedBookIds),
       caseSensitiveLord: Boolean(options.caseSensitiveLord),
+      sort: options.sort ?? 'relevance',
       limit,
       refTarget: parsedRef
         ? { bookId: parsedRef.book.id, chapter: parsedRef.chapter, verse: parsedRef.verse }
@@ -416,26 +423,49 @@ class BibleRepository {
       };
     }
 
-    const results: SearchResultItem[] = [];
+    const sortMode = options.sort ?? 'relevance';
+    const fullPhraseLower = normalizePunctuation(trimmed).replace(/"/g, '').trim().toLowerCase();
+    const wordBoundaryRegexes = buildWordBoundaryRegexes(lowerTerms);
+    const scored: Array<{ item: SearchResultItem; row: SearchVerseRow; score: number }> = [];
     for (const row of verses) {
-      if (results.length >= limit) break;
       if (!scopedBookIds.has(row.bookId)) continue;
       const item = toResultItem(row);
       if (!item) continue;
 
       const normRaw = normalizePunctuation(row.text);
       const normLower = normRaw.toLowerCase();
-      const matched = rawTerms.every((rawTerm, idx) => {
+      const positions: number[] = [];
+      let matched = true;
+      for (let i = 0; i < rawTerms.length; i++) {
+        const rawTerm = rawTerms[i]!;
         if (options.caseSensitiveLord && rawTerm === 'LORD') {
-          return /\bLORD\b/.test(normRaw);
+          if (!/\bLORD\b/.test(normRaw)) {
+            matched = false;
+            break;
+          }
+          positions.push(normRaw.indexOf('LORD'));
+        } else {
+          const idx = normLower.indexOf(lowerTerms[i]!);
+          if (idx === -1) {
+            matched = false;
+            break;
+          }
+          positions.push(idx);
         }
-        const term = lowerTerms[idx];
-        return term != null && normLower.includes(term);
-      });
-      if (matched) {
-        results.push(item);
       }
+      if (!matched) continue;
+      scored.push({
+        item,
+        row,
+        score: scoreVerseMatch({ normLower, fullPhraseLower, wordBoundaryRegexes, positions }),
+      });
     }
+    // Stable sort keeps corpus (canon) order among equal scores in relevance mode
+    const sorted =
+      sortMode === 'canon'
+        ? scored.sort((a, b) => compareCanonOrder(a.row, b.row))
+        : scored.sort((a, b) => b.score - a.score);
+    const results = sorted.slice(0, limit).map((s) => s.item);
     return {
       items: results,
       bookMatches,

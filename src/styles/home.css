@@ -232,7 +232,8 @@
 }
 
 /* Home search option buttons: individual borders, uniform size, centered row */
-.home-search-inline .search-scope-row {
+.home-search-inline .search-scope-row,
+.home-search-inline .search-sort-row {
   justify-content: center;
 }
 

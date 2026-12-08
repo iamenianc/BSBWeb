@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { bibleRepo } from '../data/bibleRepository';
 import type { BookEntity, SearchResultItem, SearchScopeFilter } from '../data/models';
+import type { SearchSortMode } from '../data/searchRanking';
 import { IconSearch } from './Icons';
 
 const SEARCH_GENRES = ['Law', 'History', 'Wisdom', 'Prophets', 'Gospels', 'Epistles'] as const;
@@ -54,6 +55,7 @@ export function ScriptureSearchPanel({
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const [matchedTerms, setMatchedTerms] = useState<string[]>([]);
   const [caseSensitiveLord, setCaseSensitiveLord] = useState(false);
+  const [sortMode, setSortMode] = useState<SearchSortMode>('relevance');
   const [genreFilter, setGenreFilter] = useState<string | null>(null);
   const [genresOpen, setGenresOpen] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -88,7 +90,7 @@ export function ScriptureSearchPanel({
           trimmed,
           scope,
           currentBookId,
-          { caseSensitiveLord, genre: genreFilter },
+          { caseSensitiveLord, genre: genreFilter, sort: sortMode },
           150,
         );
         if (!cancelled) {
@@ -115,7 +117,7 @@ export function ScriptureSearchPanel({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [active, query, scope, currentBookId, caseSensitiveLord, genreFilter]);
+  }, [active, query, scope, currentBookId, caseSensitiveLord, genreFilter, sortMode]);
 
   const matchSummary = useMemo(() => {
     const parts: string[] = [];
@@ -278,6 +280,28 @@ export function ScriptureSearchPanel({
           {!searching && !searchError && elapsedMs != null && query.trim().length >= 2 && (
             <span className="search-meta__timing">{elapsedMs} ms</span>
           )}
+        </div>
+      )}
+
+      {hasQueryResults && (
+        <div className="search-sort-row" role="group" aria-label="Sort search results">
+          <span className="search-sort-row__label">Sort</span>
+          <button
+            type="button"
+            aria-pressed={sortMode === 'relevance'}
+            className={`editorial-btn editorial-btn--compact ${sortMode === 'relevance' ? 'is-active' : ''}`}
+            onClick={() => setSortMode('relevance')}
+          >
+            Relevance
+          </button>
+          <button
+            type="button"
+            aria-pressed={sortMode === 'canon'}
+            className={`editorial-btn editorial-btn--compact ${sortMode === 'canon' ? 'is-active' : ''}`}
+            onClick={() => setSortMode('canon')}
+          >
+            Canon order
+          </button>
         </div>
       )}
 
