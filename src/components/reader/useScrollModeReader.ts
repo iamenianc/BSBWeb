@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BibleTocPayload, BookContent, ReaderSettings } from '../../data/models';
+import { TOC_BOOK_ID } from '../../data/tocBook';
 
 interface UseScrollModeReaderOptions {
   isPaginated: boolean;
@@ -63,6 +64,8 @@ export function useScrollModeReader({
   effectiveLoadedBooksRef.current = effectiveLoadedBooks;
   const bookNameRef = useRef(bookContent.book.name);
   bookNameRef.current = bookContent.book.name;
+  const tocViewRef = useRef(bookContent.book.id === TOC_BOOK_ID);
+  tocViewRef.current = bookContent.book.id === TOC_BOOK_ID;
 
   const [scrollVerseSpan, setScrollVerseSpan] = useState<string>(`${chapterNumber}:1`);
   const [scrollTocLocation, setScrollTocLocation] = useState<{
@@ -180,51 +183,56 @@ export function useScrollModeReader({
       return;
     }
 
+    // The TOC is a discrete book: position inside it before any chapter DOM
+    // is expected (there is none).
+    if (bookContent.book.id === TOC_BOOK_ID) {
+      if (!bibleToc) return;
+      handledScrollNonceRef.current = scrollNonce;
+      restoredScrollKeyRef.current = chapterKey;
+      if (targetTocBookId == null || targetTocBookId <= 0) {
+        el.scrollTo({ top: 0, behavior: 'auto' });
+        setScrollVerseSpan('Table of Contents');
+        setScrollTocLocation(null);
+        return;
+      }
+      setScrollVerseSpan('Table of Contents');
+      setScrollTocLocation({ bookId: targetTocBookId, chapter: 1 });
+      const tocBookEl = el.querySelector<HTMLElement>(
+        `.bible-toc__book[data-toc-book="${targetTocBookId}"]`,
+      );
+      if (!tocBookEl) {
+        el.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+      const prevCv = tocBookEl.style.contentVisibility;
+      tocBookEl.style.contentVisibility = 'visible';
+      const alignToc = () => {
+        const elRect = el.getBoundingClientRect();
+        const bRect = tocBookEl.getBoundingClientRect();
+        const destTop = Math.max(0, bRect.top - elRect.top + el.scrollTop - 18);
+        el.scrollTop = destTop;
+      };
+      alignToc();
+      let r2 = 0;
+      const r1 = requestAnimationFrame(() => {
+        alignToc();
+        r2 = requestAnimationFrame(() => {
+          alignToc();
+          tocBookEl.style.contentVisibility = prevCv;
+          updateVisibleScrollSpan(el);
+        });
+      });
+      return () => {
+        cancelAnimationFrame(r1);
+        if (r2) cancelAnimationFrame(r2);
+        tocBookEl.style.contentVisibility = prevCv;
+      };
+    }
+
     const chSel = `[data-scroll-chapter="${bookContent.book.id}:${chapterNumber}"]`;
     const chEl = el.querySelector(chSel) as HTMLElement | null;
     if (!chEl) {
       // Wait for target chapter DOM to mount before marking this scrollNonce handled
-      return;
-    }
-
-    if (targetTocBookId != null && bookContent.book.id === 1) {
-      if (!bibleToc) return;
-      handledScrollNonceRef.current = scrollNonce;
-      restoredScrollKeyRef.current = chapterKey;
-      if (targetTocBookId === 0) {
-        el.scrollTo({ top: 0, behavior: 'auto' });
-        requestAnimationFrame(() => updateVisibleScrollSpan(el));
-        return;
-      }
-      const tocBookEl = el.querySelector<HTMLElement>(
-        `.bible-toc__book[data-toc-book="${targetTocBookId}"]`,
-      );
-      if (tocBookEl) {
-        const prevCv = tocBookEl.style.contentVisibility;
-        tocBookEl.style.contentVisibility = 'visible';
-        const alignToc = () => {
-          const elRect = el.getBoundingClientRect();
-          const bRect = tocBookEl.getBoundingClientRect();
-          const destTop = Math.max(0, bRect.top - elRect.top + el.scrollTop - 18);
-          el.scrollTop = destTop;
-        };
-        alignToc();
-        let r2 = 0;
-        const r1 = requestAnimationFrame(() => {
-          alignToc();
-          r2 = requestAnimationFrame(() => {
-            alignToc();
-            tocBookEl.style.contentVisibility = prevCv;
-            updateVisibleScrollSpan(el);
-          });
-        });
-        return () => {
-          cancelAnimationFrame(r1);
-          if (r2) cancelAnimationFrame(r2);
-          tocBookEl.style.contentVisibility = prevCv;
-        };
-      }
-      el.scrollTo({ top: 0, behavior: 'auto' });
       return;
     }
 
@@ -346,8 +354,7 @@ export function useScrollModeReader({
       el.scrollTo({ top: chTop + chEl.offsetHeight * curScrollRatio, behavior: 'auto' });
     } else if (
       chapterNumber === 1 &&
-      bookContent.book.id === effectiveLoadedBooksRef.current[0]?.book.id &&
-      !(bookContent.book.id === 1 && bibleToc)
+      bookContent.book.id === effectiveLoadedBooksRef.current[0]?.book.id
     ) {
       el.scrollTo({ top: 0, behavior: 'auto' });
     } else {
@@ -580,9 +587,11 @@ export function useScrollModeReader({
       }
 
       if (scrollSaveTimerRef.current) window.clearTimeout(scrollSaveTimerRef.current);
-      scrollSaveTimerRef.current = window.setTimeout(() => {
-        onPersistPosition(0, Number(ratio.toFixed(4)));
-      }, 300);
+      if (!tocViewRef.current) {
+        scrollSaveTimerRef.current = window.setTimeout(() => {
+          onPersistPosition(0, Number(ratio.toFixed(4)));
+        }, 300);
+      }
     });
   }, [checkInfiniteBounds, updateVisibleScrollSpan, onPersistPosition]);
 

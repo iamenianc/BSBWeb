@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import type { BibleTocPayload, ReaderSettings } from '../../data/models';
+import { TOC_BOOK_ID } from '../../data/tocBook';
 import { isMobilePortraitViewport } from '../../utils/viewport';
 import type { ReaderNavHandle } from '../ScrollReader';
 import { runBookPageTurnAnimation } from './pageTurnAnimation';
@@ -214,7 +215,7 @@ export function usePaginatedReader({
           setPagTocLocation(null);
           setPagActiveChapter(matchedCh);
           setPagVerseSpan(`${matchedCh}:1`);
-        } else if (bookId === 1 && bibleTocRef.current) {
+        } else if (bookId === TOC_BOOK_ID && bibleTocRef.current) {
           if (recordAnchor) {
             pagAnchorVerseRef.current = null;
           }
@@ -349,8 +350,10 @@ export function usePaginatedReader({
         : chOffsets[0]
           ? chOffsets[0].x
           : 0;
+      // In the discrete TOC book the TOC is the whole flow, so every page
+      // belongs to the TOC region; inside a scripture book it never exists.
       pagTocEndPageRef.current =
-        afterTocX > 0 ? Math.max(0, Math.floor((afterTocX - 2) / Math.max(1, step))) : -1;
+        afterTocX > 0 ? Math.max(0, Math.floor((afterTocX - 2) / Math.max(1, step))) : total - 1;
 
       const tocChEls = tocEl.querySelectorAll<HTMLElement>(
         '.bible-toc__chapter[data-toc-book][data-toc-chapter]',
@@ -418,7 +421,7 @@ export function usePaginatedReader({
       step: number,
       total: number,
     ): number => {
-      if (targetTocBookId != null && bookId === 1) {
+      if (targetTocBookId != null && bookId === TOC_BOOK_ID) {
         return bibleToc ? findPaginatedPageForToc(targetTocBookId, step, total) : 0;
       }
       if (edge === 'end') {
@@ -426,7 +429,7 @@ export function usePaginatedReader({
       }
       if (edge === 'restore') {
         const savedIdx = initialPageIndexRef.current;
-        const hasLeadingToc = bookId === 1 && Boolean(bibleToc);
+        const hasLeadingToc = bookId === TOC_BOOK_ID && Boolean(bibleToc);
         if (!hasLeadingToc && (savedIdx > 0 || (ch <= 1 && (!verse || verse <= 1)))) {
           return Math.max(0, Math.min(total - 1, savedIdx));
         }
@@ -477,7 +480,7 @@ export function usePaginatedReader({
       setPageIndex(resolvedIdx);
       pageIndexRef.current = resolvedIdx;
       updatePaginatedSpan(resolvedIdx, metrics.step, true);
-      if (targetTocBookId != null && bookId === 1) {
+      if (targetTocBookId != null && bookId === TOC_BOOK_ID) {
         pagAnchorVerseRef.current = null;
       } else if (pending.verse != null && pending.verse >= 1) {
         pagAnchorVerseRef.current = {
@@ -501,7 +504,9 @@ export function usePaginatedReader({
       setPageIndex(resolvedIdx);
       pageIndexRef.current = resolvedIdx;
       updatePaginatedSpan(resolvedIdx, metrics.step, false);
-      onPersistPosition(resolvedIdx, resolvedIdx / Math.max(1, metrics.total - 1));
+      if (bookId !== TOC_BOOK_ID) {
+        onPersistPosition(resolvedIdx, resolvedIdx / Math.max(1, metrics.total - 1));
+      }
       if (flow) {
         requestAnimationFrame(() => {
           if (pagFlowRef.current) pagFlowRef.current.style.transition = '';
@@ -677,7 +682,7 @@ export function usePaginatedReader({
     setPageIndex(targetPg);
     pageIndexRef.current = targetPg;
     updatePaginatedSpan(targetPg, step, true);
-    if (targetTocBookId != null && bookId === 1) {
+    if (targetTocBookId != null && bookId === TOC_BOOK_ID) {
       pagAnchorVerseRef.current = null;
     } else if (targetVerse != null && targetVerse >= 1) {
       pagAnchorVerseRef.current = {
@@ -686,7 +691,7 @@ export function usePaginatedReader({
         v: targetVerse,
       };
     }
-    if (targetPg > 0) {
+    if (targetPg > 0 && bookId !== TOC_BOOK_ID) {
       onPersistPosition(targetPg, 0);
     }
 
@@ -717,7 +722,7 @@ export function usePaginatedReader({
 
   const isTocPage = useCallback(
     (pg: number): boolean => {
-      if (bookId !== 1 || !bibleTocRef.current) return false;
+      if (bookId !== TOC_BOOK_ID || !bibleTocRef.current) return false;
       const tocEnd = pagTocEndPageRef.current;
       if (tocEnd >= 0 && pg <= tocEnd) return true;
       const firstCh = pagChapterOffsetsRef.current[0];
@@ -726,6 +731,13 @@ export function usePaginatedReader({
     },
     [bookId],
   );
+
+  // The TOC book's content arrives asynchronously; re-measure once its DOM
+  // mounts so page counts and page-turn bounds reflect the real flow.
+  useEffect(() => {
+    if (!isPaginated || bookId !== TOC_BOOK_ID || !bibleToc) return;
+    measurePagination();
+  }, [isPaginated, bookId, bibleToc, measurePagination]);
 
   // Book-wide Paginated navigation
   const goNextPage = useCallback(() => {
@@ -750,7 +762,9 @@ export function usePaginatedReader({
       if (!inToc) {
         if (settings.pageAnimationStyle === 'BOOK') onPageTurnAnimation(1);
       }
-      onPersistPosition(next, next / Math.max(1, total - 1));
+      if (bookId !== TOC_BOOK_ID) {
+        onPersistPosition(next, next / Math.max(1, total - 1));
+      }
     } else if (hasNextBook) {
       onNextBook();
     }
@@ -766,6 +780,7 @@ export function usePaginatedReader({
     onPageTurnAnimation,
     settings.pageAnimationStyle,
     onPersistPosition,
+    bookId,
   ]);
 
   const goPrevPage = useCallback(() => {
@@ -790,7 +805,9 @@ export function usePaginatedReader({
       if (!inToc) {
         if (settings.pageAnimationStyle === 'BOOK') onPageTurnAnimation(-1);
       }
-      onPersistPosition(prev, prev / Math.max(1, total - 1));
+      if (bookId !== TOC_BOOK_ID) {
+        onPersistPosition(prev, prev / Math.max(1, total - 1));
+      }
     } else if (hasPrevBook) {
       onPrevBook();
     }
@@ -806,6 +823,7 @@ export function usePaginatedReader({
     onPageTurnAnimation,
     settings.pageAnimationStyle,
     onPersistPosition,
+    bookId,
   ]);
 
   useEffect(() => {

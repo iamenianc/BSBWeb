@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { bibleRepo } from '../data/bibleRepository';
+import { TOC_BOOK_ID } from '../data/tocBook';
 import {
   type ActiveTextSelection,
   type BibleTocPayload,
@@ -309,12 +310,12 @@ export function ScrollReader({
     setHighlightStyle(settings.lastHighlightStyle);
   }, [settings.lastHighlightStyle]);
 
-  const needsFrontMatterToc = isPaginated
-    ? bookContent.book.id === 1
-    : effectiveLoadedBooks.some((b) => b.book.id === 1);
+  // The TOC is a discrete book (id 0): it renders as this book's content,
+  // never as front matter prepended to Genesis.
+  const isTocView = bookContent.book.id === TOC_BOOK_ID;
 
   useEffect(() => {
-    if (!needsFrontMatterToc || bibleToc !== null) return;
+    if (!isTocView || bibleToc !== null) return;
     let cancelled = false;
     void bibleRepo.getBibleToc().then((data) => {
       if (!cancelled && data) setBibleToc(data);
@@ -322,7 +323,7 @@ export function ScrollReader({
     return () => {
       cancelled = true;
     };
-  }, [needsFrontMatterToc, bibleToc]);
+  }, [isTocView, bibleToc]);
 
   const handleCloseCopyFormat = useCallback(() => setCopyFormatOpen(false), []);
 
@@ -732,20 +733,26 @@ export function ScrollReader({
                   transform: `translate3d(-${translateX}px, 0, 0)`,
                 }}
               >
-                {bookContent.book.id === 1 && bibleToc && (
-                  <BibleFrontMatterToc toc={bibleToc} onNavigate={handleTocNavigate} />
-                )}
-                {renderBookMasthead(bookContent)}
-                {Array.from({ length: bookContent.book.chapterCount }, (_, idx) => idx + 1).map(
-                  (ch) => (
-                    <section
-                      key={`${bookContent.book.id}:${ch}`}
-                      data-pag-chapter-start={ch}
-                      className="paginated-chapter-section"
-                    >
-                      {renderChapter(bookContent, ch)}
-                    </section>
-                  ),
+                {isTocView ? (
+                  bibleToc && (
+                    <BibleFrontMatterToc toc={bibleToc} onNavigate={handleTocNavigate} />
+                  )
+                ) : (
+                  <>
+                    {renderBookMasthead(bookContent)}
+                    {Array.from(
+                      { length: bookContent.book.chapterCount },
+                      (_, idx) => idx + 1,
+                    ).map((ch) => (
+                      <section
+                        key={`${bookContent.book.id}:${ch}`}
+                        data-pag-chapter-start={ch}
+                        className="paginated-chapter-section"
+                      >
+                        {renderChapter(bookContent, ch)}
+                      </section>
+                    ))}
+                  </>
                 )}
               </div>
               {isTwoCol && <div className="paginated-center-rule" aria-hidden="true" />}
@@ -780,10 +787,12 @@ export function ScrollReader({
               lineHeight: settings.lineHeightMultiplier,
             }}
           >
-            {effectiveLoadedBooks[0]?.book.id === 1 && bibleToc && (
-              <BibleFrontMatterToc toc={bibleToc} onNavigate={handleTocNavigate} />
-            )}
-            {effectiveLoadedBooks.map((bc) => (
+            {isTocView ? (
+              bibleToc && (
+                <BibleFrontMatterToc toc={bibleToc} onNavigate={handleTocNavigate} />
+              )
+            ) : (
+              effectiveLoadedBooks.map((bc) => (
               <section
                 key={bc.book.id}
                 data-book-id={bc.book.id}
@@ -807,7 +816,8 @@ export function ScrollReader({
                   <span className="book-end-ornament__rule" />
                 </div>
               </section>
-            ))}
+              ))
+            )}
           </article>
         </div>
       )}

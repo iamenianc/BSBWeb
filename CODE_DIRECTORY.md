@@ -39,7 +39,8 @@
 | `reader/ReferenceSheet.tsx` | Floating Notes & References card: omitted-verse manuscript banner, clickable footnote links, and cross-reference previews. |
 | `reader/VersePeekBar.tsx` | Quick verse-action strip on verse number tap. |
 | `reader/SectionSummaryBar.tsx` | Floating editorial section-summary card triggered from clickable section headings. |
-| `reader/BibleFrontMatterToc.tsx` | Paginated/Scroll front-matter Table of Contents rendered ahead of Genesis 1. |
+| `reader/BibleFrontMatterToc.tsx` | Table of Contents rendered as the discrete TOC book's content (never as Genesis front matter). |
+| `src/data/tocBook.ts` | The TOC as a discrete book: `TOC_BOOK_ID`/`TOC_BOOK` entity and empty `BookContent` builder used by navigation and reader gating. |
 | `reader/pageTurnAnimation.ts` | 14-strip curved paper page-turn Web Animations API engine for single- and two-column paginated spreads. |
 | `reader/usePaginatedReader.ts` | Paginated layout measurement, binary-search verse span tracking, landing resolution, and wheel/swipe/pinch gestures. |
 | `reader/useScrollModeReader.ts` | Continuous scroll positioning, target-verse convergence, reflow/prepend anchor preservation, and wheel deceleration. |
@@ -111,7 +112,7 @@
 ### 3. Navigation & Search
 - **Books & Chapters Index (`B` / `G`):** Switch between Protestant and Tanakh canon order, filter by OT/NT, view per-book visited-chapter progress, and quick-jump via natural reference parsing (e.g., `Jn 3:16`, `1 Cor 13`, `Ps 23`).
 - **Integrated 1,189-Chapter Scrubber:** Scrub across the whole Bible, OT, NT, or current book directly from the reader dock.
-- **URL Hash Deep Links & Jump History:** Bookmarkable `#BOOK/CH/V` hashes, browser hashchange support, and a persistent dropdown of up to 25 jump-history locations.
+- **URL Hash Deep Links & Jump History:** Bookmarkable `#BOOK/CH/V` hashes (plus `#TOC` for the discrete Table of Contents book), browser hashchange support, and a persistent dropdown of up to 25 jump-history locations.
 - **Off-Main-Thread Full-Text Search (`/` or `Ctrl+K`):** Web Worker search over `search_verses.tsv` with relevance ranking (exact phrase, word boundaries, term order, brevity), quoted phrases, OT/NT toggle scopes (selecting both testaments searches the whole Bible), a result-order toggle (relevance vs canon order), plus direct reference and book-name matches. The Home search band and the reader dialog share the same control set.
 - **Keyboard Shortcuts:** `H` (Home/Index from reader), `B`/`G` (Books), `/` or `Ctrl+K` (Search), `M` (Mode), `T` (Typography/Settings), `A` (Archive), `[`/`]` (Prev/Next chapter), `+`/`-`/`0` (Font size), `Arrow`/`PageUp`/`PageDown`/`Space` (Paginated turns), `Esc` (Dismiss).
 

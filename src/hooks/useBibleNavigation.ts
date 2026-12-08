@@ -12,6 +12,7 @@ import {
   type XrefArrivalFlash,
   verseKey,
 } from '../data/models';
+import { TOC_BOOK_ID, buildTocBookContent } from '../data/tocBook';
 import type { ThreeStageHandle } from '../three/ThreeStage';
 
 export type AppView = 'HOME' | 'READER';
@@ -102,6 +103,31 @@ export function useBibleNavigation({
   const bookContentRef = useRef<BookContent | null>(null);
   bookContentRef.current = bookContent;
 
+  // The TOC is its own book: opening it swaps in the discrete TOC book
+  // content rather than piggybacking on Genesis 1.
+  const openTocView = useCallback(
+    (bookId?: number) => {
+      onDismissTransientUi();
+      setOmittedNotice(null);
+      setArrivalFlash(null);
+      setXrefReturnOrigin(null);
+      const tocContent = buildTocBookContent();
+      setBookContent(tocContent);
+      setLoadedBooks([tocContent]);
+      setCurrentChapter(1);
+      setTargetVerse(null);
+      setTargetTocBookId(bookId ?? 0);
+      setLandingEdge('start');
+      setChapterEnterDir(0);
+      setScrollNonce((n) => n + 1);
+      setActiveView('READER');
+      if (window.location.hash !== '#TOC') {
+        window.history.pushState(null, '', '#TOC');
+      }
+    },
+    [onDismissTransientUi],
+  );
+
   useEffect(() => {
     if (!arrivalFlash) return;
     const t = window.setTimeout(() => {
@@ -120,6 +146,11 @@ export function useBibleNavigation({
         const allBooks = await bibleRepo.getBooks();
         if (cancelled) return;
         setBooks(allBooks);
+
+        if (window.location.hash.replace(/^#/, '').trim().toLowerCase() === 'toc') {
+          openTocView();
+          return;
+        }
 
         const hashMatch = parsePassageHash(window.location.hash, allBooks);
         if (!hashMatch) {
@@ -162,7 +193,7 @@ export function useBibleNavigation({
     return () => {
       cancelled = true;
     };
-  }, [startupRetryNonce]);
+  }, [startupRetryNonce, openTocView]);
 
   // Sync document title & URL hash
   useEffect(() => {
@@ -171,6 +202,13 @@ export function useBibleNavigation({
       return;
     }
     if (!bookContent) return;
+    if (bookContent.book.id === TOC_BOOK_ID) {
+      document.title = 'Table of Contents — BSB';
+      if (window.location.hash !== '#TOC') {
+        window.history.replaceState(null, '', '#TOC');
+      }
+      return;
+    }
     document.title = `${bookContent.book.name} ${currentChapter} — BSB`;
     const nextHash = `#${bookContent.book.code}/${currentChapter}`;
     if (window.location.hash !== nextHash) {
@@ -221,6 +259,7 @@ export function useBibleNavigation({
         !comingFromHome &&
         recordHistory &&
         bookContent &&
+        bookContent.book.id !== TOC_BOOK_ID &&
         (bookChanged || currentChapter !== chapter || (verse != null && verse !== departVerse))
       ) {
         pushJumpHistory({
@@ -349,6 +388,10 @@ export function useBibleNavigation({
         }
         return;
       }
+      if (lower === 'toc') {
+        openTocView();
+        return;
+      }
       if (books.length === 0) return;
       const matched = parsePassageHash(window.location.hash, books);
       if (!matched) return;
@@ -360,15 +403,18 @@ export function useBibleNavigation({
       window.removeEventListener('hashchange', syncFromUrl);
       window.removeEventListener('popstate', syncFromUrl);
     };
-  }, [books, navigateTo, openHome]);
+  }, [books, navigateTo, openHome, openTocView]);
 
+  const isTocBook = bookContent?.book.id === TOC_BOOK_ID;
   const curBookIdx = bookContent ? books.findIndex((b) => b.id === bookContent.book.id) : -1;
-  const hasPrevBook = curBookIdx > 0;
-  const hasNextBook = curBookIdx >= 0 && curBookIdx + 1 < books.length;
-  const hasPrevChapter = Boolean(bookContent && (currentChapter > 1 || hasPrevBook));
-  const hasNextChapter = Boolean(
-    bookContent && (currentChapter < bookContent.book.chapterCount || hasNextBook),
-  );
+  const hasPrevBook = !isTocBook && curBookIdx > 0;
+  const hasNextBook = isTocBook || (curBookIdx >= 0 && curBookIdx + 1 < books.length);
+  const hasPrevChapter = !isTocBook && Boolean(bookContent && (currentChapter > 1 || hasPrevBook));
+  const hasNextChapter =
+    isTocBook ||
+    Boolean(
+      bookContent && (currentChapter < bookContent.book.chapterCount || hasNextBook),
+    );
 
   const ensureNextBook = useCallback(() => {
     if (books.length === 0) return;
@@ -438,6 +484,7 @@ export function useBibleNavigation({
 
   const handleActiveScrollChapter = useCallback(
     (bId: number, ch: number, ratio: number) => {
+      if (bookContentRef.current?.book.id === TOC_BOOK_ID) return;
       const targetBook = loadedBooksRef.current.find((b) => b.book.id === bId);
       const curBook = bookContentRef.current;
       if (targetBook && curBook?.book.id !== bId) {
@@ -464,6 +511,10 @@ export function useBibleNavigation({
   const stepBook = useCallback(
     (delta: 1 | -1, edge?: 'start' | 'end') => {
       if (!bookContent) return;
+      if (bookContent.book.id === TOC_BOOK_ID) {
+        if (delta > 0) void navigateTo(1, 1, undefined, false, 'start', 1);
+        return;
+      }
       const idx = books.findIndex((b) => b.id === bookContent.book.id);
       const nextBook = delta > 0 ? books[idx + 1] : books[idx - 1];
       if (delta > 0 && idx >= 0 && nextBook) {
@@ -478,6 +529,10 @@ export function useBibleNavigation({
   const stepChapter = useCallback(
     (delta: 1 | -1, edge?: 'start' | 'end') => {
       if (!bookContent) return;
+      if (bookContent.book.id === TOC_BOOK_ID) {
+        if (delta > 0) void navigateTo(1, 1, undefined, false, 'start', 1);
+        return;
+      }
       const targetEdge = edge ?? (delta < 0 && settings.readingMode === 'PAGINATED' ? 'end' : 'start');
       const nextCh = currentChapter + delta;
       if (nextCh >= 1 && nextCh <= bookContent.book.chapterCount) {
@@ -560,32 +615,6 @@ export function useBibleNavigation({
     [navigateTo],
   );
 
-  const handleOpenToc = useCallback(
-    async (bookId?: number) => {
-      try {
-        const gen = await bibleRepo.getBookContent(1);
-        onDismissTransientUi();
-        setOmittedNotice(null);
-        setArrivalFlash(null);
-        setLandingEdge('start');
-        setBookContent(gen);
-        setLoadedBooks((prev) => (prev.some((b) => b.book.id === 1) ? prev : [gen]));
-        setCurrentChapter(1);
-        setTargetVerse(null);
-        setTargetTocBookId(bookId ?? 0);
-        setScrollNonce((n) => n + 1);
-        setActiveView('READER');
-        const nextHash = '#GEN/1';
-        if (window.location.hash !== nextHash) {
-          window.history.pushState(null, '', nextHash);
-        }
-      } catch (err) {
-        onToast(err instanceof Error ? err.message : 'Failed to open Table of Contents');
-      }
-    },
-    [onDismissTransientUi, onToast],
-  );
-
   const handleResumeReading = useCallback(() => {
     const lr = settings.lastRead;
     void navigateTo(
@@ -639,7 +668,7 @@ export function useBibleNavigation({
     handleClearOmittedNotice,
     handleScrubToPassage,
     handleJumpTo,
-    handleOpenToc,
+    handleOpenToc: openTocView,
     handleResumeReading,
     retryStartup,
   };
