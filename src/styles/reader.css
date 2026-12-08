@@ -1605,16 +1605,32 @@
 }
 
 .swatch-row,
-.selection-bar__actions {
+.selection-bar__actions,
+.selection-bar__highlight-controls {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
+.selection-bar__row--highlight {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.selection-bar__row--highlight + .selection-bar__row {
+  margin-top: 10px;
+}
+
+.swatch-row {
+  gap: 12px;
+  padding: 4px 0;
+}
+
 .swatch-btn {
-  width: 24px;
-  height: 24px;
+  width: 36px;
+  height: 36px;
   border: 1px solid var(--bsb-hairline);
+  border-radius: 6px;
   cursor: pointer;
 }
 

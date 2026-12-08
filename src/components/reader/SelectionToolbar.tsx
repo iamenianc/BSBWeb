@@ -81,7 +81,7 @@ export function SelectionToolbar({
         </button>
       </div>
 
-      <div className="selection-bar__row">
+      <div className="selection-bar__row selection-bar__row--highlight">
         <div className="swatch-row" role="group" aria-label="Highlight colors and styles">
           {(['OCHRE', 'SAGE', 'SLATE', 'ROSE'] as HighlightColorKey[]).map((key) => {
             const p = palette.highlights[key];
@@ -97,7 +97,9 @@ export function SelectionToolbar({
               />
             );
           })}
+        </div>
 
+        <div className="selection-bar__highlight-controls">
           <div className="segmented-group" role="group" aria-label="Highlight style">
             {(
               [
@@ -129,7 +131,9 @@ export function SelectionToolbar({
             </button>
           )}
         </div>
+      </div>
 
+      <div className="selection-bar__row">
         <div className="selection-bar__actions">
           <button
             type="button"
