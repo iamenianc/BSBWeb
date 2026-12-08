@@ -15,6 +15,8 @@ import {
   MIN_FONT_SIZE_SP,
   type ActiveTextSelection,
   type ArchiveTab,
+  type FontChoice,
+  type ReadingTheme,
 } from './data/models';
 import { useUserArchive } from './data/userStore';
 import { useAppKeyboardShortcuts } from './hooks/useAppKeyboardShortcuts';
@@ -207,6 +209,22 @@ export function App() {
     [updateSettings],
   );
 
+  /** Quick theme presets: an existing palette + font pairing applied together. */
+  const handleSelectThemePreset = useCallback(
+    (themeKey: ReadingTheme, fontChoice: FontChoice) => {
+      const isDark = PALETTES[themeKey]?.isDark ?? false;
+      updateSettings((s) => ({
+        ...s,
+        theme: themeKey,
+        fontChoice,
+        followSystemTheme: false,
+        preferredLightTheme: isDark ? s.preferredLightTheme : themeKey,
+        preferredDarkTheme: isDark ? themeKey : s.preferredDarkTheme,
+      }));
+    },
+    [updateSettings],
+  );
+
   const handleDismissTransientUi = useCallback((opts?: { closePicker?: boolean }) => {
     setActiveSelection(null);
     setHistoryMenuOpen(false);
@@ -385,6 +403,8 @@ export function App() {
             onOpenArchive={handleOpenArchiveFromHome}
             onOpenSettings={() => setSettingsOpen(true)}
             onCopyQuote={handleCopyQuote}
+            activeThemeKey={effectiveTheme}
+            onSelectTheme={handleSelectThemePreset}
           />
         ) : (
           <>

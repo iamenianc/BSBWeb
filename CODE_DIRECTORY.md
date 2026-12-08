@@ -27,7 +27,7 @@
 #### Components (`src/components/`)
 | Path | Purpose |
 | --- | --- |
-| `HomePage.tsx` | Editorial Home / Index landing page shell: top utility masthead, recent study marks ledger, and colophon composing `home/HomeReadingDesk.tsx` and `home/HomeBooksIndex.tsx`. |
+| `HomePage.tsx` | Editorial Home / Index landing page shell: top utility masthead, quick theme preset cards (palette + font pairings), recent study marks ledger, and colophon composing `home/HomeReadingDesk.tsx` and `home/HomeBooksIndex.tsx`. |
 | `home/HomeReadingDesk.tsx` | Daily rotating Scripture passage panel and Continue/Begin Reading desk with live BSB excerpts and recent-chapter snippets. |
 | `home/HomeBooksIndex.tsx` | Complete 66-book index (by literary division or compact canon, OT/NT filter) with inline chapter & section drawers. |
 | `home/homeTypography.ts` | Pure helper computing balanced Home page UI and Scripture scale CSS custom properties (`--bsb-home-scale`, `--bsb-home-reading-scale`, `--bsb-home-reading-line-height`) from `fontSizeSp` and `lineHeightMultiplier`. |

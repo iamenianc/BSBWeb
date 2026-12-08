@@ -3,9 +3,12 @@ import type {
   ArchiveTab,
   BookEntity,
   ReaderSettings,
+  ReadingTheme,
   SearchScopeFilter,
   WebUserArchive,
 } from '../data/models';
+import { FONTS, PALETTES } from '../theme/palettes';
+import type { FontChoice } from '../data/models';
 import {
   IconArchive,
   IconInstallApp,
@@ -35,7 +38,15 @@ interface HomePageProps {
   onOpenArchive: (tab?: ArchiveTab) => void;
   onOpenSettings: () => void;
   onCopyQuote: (text: string, label: string) => void;
+  activeThemeKey: ReadingTheme;
+  onSelectTheme: (theme: ReadingTheme, font: FontChoice) => void;
 }
+
+const QUICK_THEMES: Array<{ key: ReadingTheme; font: FontChoice; label: string }> = [
+  { key: 'WARM_CREAM', font: 'LITERATA', label: 'Light' },
+  { key: 'DARK_BLUE', font: 'GEOMETRIC_SANS', label: 'Dark' },
+  { key: 'TERMINAL_GREEN', font: 'TERMINAL_MONO', label: 'Retro Terminal' },
+];
 
 export function HomePage({
   books,
@@ -56,6 +67,8 @@ export function HomePage({
   onOpenArchive,
   onOpenSettings,
   onCopyQuote,
+  activeThemeKey,
+  onSelectTheme,
 }: HomePageProps) {
   const lastRead = settings.lastRead;
 
@@ -182,6 +195,55 @@ export function HomePage({
             )}
           </nav>
         </header>
+
+        {/* Quick Theme Cards */}
+        <section className="home-themes" aria-label="Quick themes">
+          <div className="home-themes__grid">
+            {QUICK_THEMES.map((t) => {
+              const cardPalette = PALETTES[t.key];
+              const isActive = activeThemeKey === t.key && settings.fontChoice === t.font;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={`home-theme-card ${isActive ? 'is-active' : ''}`}
+                  aria-pressed={isActive}
+                  title={`Switch to the ${cardPalette.label} theme with ${FONTS[t.font].label}`}
+                  onClick={() => onSelectTheme(t.key, t.font)}
+                >
+                  <span
+                    className="home-theme-card__preview"
+                    style={{ background: cardPalette.paper, borderColor: cardPalette.hairline }}
+                    aria-hidden="true"
+                  >
+                    <span
+                      className="home-theme-card__line home-theme-card__line--accent"
+                      style={{ background: cardPalette.accent }}
+                    />
+                    <span
+                      className="home-theme-card__line"
+                      style={{ background: cardPalette.ink }}
+                    />
+                    <span
+                      className="home-theme-card__line"
+                      style={{ background: cardPalette.inkSecondary }}
+                    />
+                    <span
+                      className="home-theme-card__line home-theme-card__line--short"
+                      style={{ background: cardPalette.goldLeaf }}
+                    />
+                  </span>
+                  <span
+                    className="home-theme-card__label"
+                    style={{ fontFamily: FONTS[t.font].cssFamily }}
+                  >
+                    {t.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         {/* Dedicated Scripture Search Band */}
         <search className="home-search-band" aria-label="Search Scripture">
