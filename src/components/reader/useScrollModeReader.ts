@@ -204,12 +204,13 @@ export function useScrollModeReader({
         el.scrollTo({ top: 0, behavior: 'auto' });
         return;
       }
-      const prevCv = tocBookEl.style.contentVisibility;
+      // Keep the anchored book rendered (content-visibility auto would let
+      // contain-intrinsic estimates shift the layout after alignment).
       tocBookEl.style.contentVisibility = 'visible';
       const alignToc = () => {
         const elRect = el.getBoundingClientRect();
         const bRect = tocBookEl.getBoundingClientRect();
-        const destTop = Math.max(0, bRect.top - elRect.top + el.scrollTop - 18);
+        const destTop = Math.max(0, bRect.top - elRect.top + el.scrollTop);
         el.scrollTop = destTop;
       };
       alignToc();
@@ -218,14 +219,12 @@ export function useScrollModeReader({
         alignToc();
         r2 = requestAnimationFrame(() => {
           alignToc();
-          tocBookEl.style.contentVisibility = prevCv;
           updateVisibleScrollSpan(el);
         });
       });
       return () => {
         cancelAnimationFrame(r1);
         if (r2) cancelAnimationFrame(r2);
-        tocBookEl.style.contentVisibility = prevCv;
       };
     }
 
@@ -608,19 +607,19 @@ export function useScrollModeReader({
             ) ?? bookEl)
           : bookEl;
       if (!chEl) return;
-      const prevCv = bookEl ? bookEl.style.contentVisibility : '';
+      // Keep the anchored book rendered so contain-intrinsic estimates
+      // cannot shift the layout between alignment passes.
       if (bookEl) bookEl.style.contentVisibility = 'visible';
       const align = () => {
         const elRect = el.getBoundingClientRect();
         const tRect = chEl.getBoundingClientRect();
-        el.scrollTop = Math.max(0, tRect.top - elRect.top + el.scrollTop - 18);
+        el.scrollTop = Math.max(0, tRect.top - elRect.top + el.scrollTop);
       };
       align();
       requestAnimationFrame(() => {
         align();
         requestAnimationFrame(() => {
           align();
-          if (bookEl) bookEl.style.contentVisibility = prevCv;
           updateVisibleScrollSpan(el);
         });
       });

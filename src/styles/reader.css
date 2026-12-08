@@ -907,6 +907,13 @@
 
 .bible-toc__book {
   margin-bottom: 1.2em;
+  /* In paginated columns each book starts a fresh column fragment so an
+     anchored book's start lands at the top of the page */
+  break-inside: avoid;
+}
+
+.bible-toc__book + .bible-toc__book {
+  break-before: column;
 }
 
 .bible-toc__book-title {

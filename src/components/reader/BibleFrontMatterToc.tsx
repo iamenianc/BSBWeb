@@ -4,11 +4,15 @@ import type { BibleTocPayload } from '../../data/models';
 interface BibleFrontMatterTocProps {
   toc: BibleTocPayload;
   onNavigate: (bookId: number, chapter: number, verse?: number) => void;
+  // Selecting a book title anchors the TOC page at that book's start
+  // (staying in the TOC); chapter/section buttons navigate to read.
+  onAnchorBook: (bookId: number) => void;
 }
 
 export const BibleFrontMatterToc = memo(function BibleFrontMatterToc({
   toc,
   onNavigate,
+  onAnchorBook,
 }: BibleFrontMatterTocProps) {
   let lastTestament = '';
 
@@ -46,7 +50,7 @@ export const BibleFrontMatterToc = memo(function BibleFrontMatterToc({
                 className="bible-toc__book-btn"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onNavigate(book.id, 1, 1);
+                  onAnchorBook(book.id);
                 }}
               >
                 {book.name}

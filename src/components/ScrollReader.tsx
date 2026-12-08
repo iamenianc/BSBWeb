@@ -232,6 +232,7 @@ export function ScrollReader({
     pagVerseSpan,
     pagActiveChapter,
     pagTocLocation,
+    tocAlignX,
     goNextPage,
     goPrevPage,
     jumpToTocChapter: jumpPaginatedTocChapter,
@@ -362,6 +363,15 @@ export function ScrollReader({
       onJumpTo(bId, ch, v);
     },
     [dismissAllOverlays, onJumpTo],
+  );
+
+  // Selecting a book title inside the TOC anchors the TOC page at that
+  // book's start instead of navigating away.
+  const handleTocAnchorBook = useCallback(
+    (bookId: number) => {
+      (isPaginated ? jumpPaginatedTocChapter : jumpScrollTocChapter)(bookId, 1);
+    },
+    [isPaginated, jumpPaginatedTocChapter, jumpScrollTocChapter],
   );
 
   const {
@@ -665,7 +675,9 @@ export function ScrollReader({
       )
     : false;
 
-  const translateX = pageIndex * pageStep;
+  // In the TOC book, an anchored selection translates to the exact column
+  // start of the chosen book instead of a page multiple.
+  const translateX = isTocView && tocAlignX != null ? tocAlignX : pageIndex * pageStep;
   const atBibleStart = pageIndex === 0 && !hasPrevBook;
   const atBibleEnd = pageIndex >= pageCount - 1 && !hasNextBook;
 
@@ -735,7 +747,11 @@ export function ScrollReader({
               >
                 {isTocView ? (
                   bibleToc && (
-                    <BibleFrontMatterToc toc={bibleToc} onNavigate={handleTocNavigate} />
+                    <BibleFrontMatterToc
+                      toc={bibleToc}
+                      onNavigate={handleTocNavigate}
+                      onAnchorBook={handleTocAnchorBook}
+                    />
                   )
                 ) : (
                   <>
@@ -789,7 +805,11 @@ export function ScrollReader({
           >
             {isTocView ? (
               bibleToc && (
-                <BibleFrontMatterToc toc={bibleToc} onNavigate={handleTocNavigate} />
+                <BibleFrontMatterToc
+                  toc={bibleToc}
+                  onNavigate={handleTocNavigate}
+                  onAnchorBook={handleTocAnchorBook}
+                />
               )
             ) : (
               effectiveLoadedBooks.map((bc) => (

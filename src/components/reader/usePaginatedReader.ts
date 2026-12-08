@@ -111,6 +111,9 @@ export function usePaginatedReader({
   const [pagTocLocation, setPagTocLocation] = useState<{ bookId: number; chapter: number } | null>(
     null,
   );
+  // While the TOC book is anchored to a selected book, the flow translates
+  // to the exact column x of that book's start instead of a page multiple.
+  const [tocAlignX, setTocAlignX] = useState<number | null>(null);
 
   const pageIndexRef = useRef(pageIndex);
   pageIndexRef.current = pageIndex;
@@ -377,21 +380,27 @@ export function usePaginatedReader({
     return { cw, gap, spanW, step, twoCol, total };
   }, [sheetAnimRef, pagColPadLeft, pagColPadRight]);
 
+  // Exact x of a TOC book's column fragment (null before the TOC mounts)
+  const measureTocBookX = useCallback((tocBookId: number): number | null => {
+    const flow = pagFlowRef.current;
+    if (!flow) return null;
+    const targetEl = flow.querySelector<HTMLElement>(
+      `.bible-toc__book[data-toc-book="${tocBookId}"]`,
+    );
+    if (!targetEl) return null;
+    const rect = targetEl.getBoundingClientRect();
+    if (rect.width <= 0) return null;
+    return rect.left - flow.getBoundingClientRect().left;
+  }, []);
+
   const findPaginatedPageForToc = useCallback(
     (tocBookId: number, step: number, total: number): number => {
       if (tocBookId <= 0) return 0;
-      const flow = pagFlowRef.current;
-      if (!flow) return 0;
-      const targetEl = flow.querySelector<HTMLElement>(`.bible-toc__book[data-toc-book="${tocBookId}"]`);
-      if (!targetEl) return 0;
-      const flowLeft = flow.getBoundingClientRect().left;
-      const titleEl = targetEl.querySelector<HTMLElement>('.bible-toc__book-title') ?? targetEl;
-      const rects = titleEl.getClientRects();
-      const firstRect = rects.length > 0 ? rects[0] : null;
-      const x = (firstRect ? firstRect.left : titleEl.getBoundingClientRect().left) - flowLeft;
+      const x = measureTocBookX(tocBookId);
+      if (x == null) return 0;
       return Math.max(0, Math.min(total - 1, Math.floor((x + 2) / Math.max(1, step))));
     },
-    [],
+    [measureTocBookX],
   );
 
   const findPaginatedPageForLocation = useCallback(
@@ -682,6 +691,18 @@ export function usePaginatedReader({
     setPageIndex(targetPg);
     pageIndexRef.current = targetPg;
     updatePaginatedSpan(targetPg, step, true);
+    // Anchor the TOC page exactly at the selected book's column start
+    if (targetTocBookId != null && targetTocBookId > 0) {
+      const alignId = targetTocBookId;
+      setTocAlignX(measureTocBookX(alignId));
+      // Column layout can settle after the first pass; re-measure once more
+      window.setTimeout(() => {
+        const x = measureTocBookX(alignId);
+        if (x != null) setTocAlignX(x);
+      }, 350);
+    } else {
+      setTocAlignX(null);
+    }
     if (targetTocBookId != null && bookId === TOC_BOOK_ID) {
       pagAnchorVerseRef.current = null;
     } else if (targetVerse != null && targetVerse >= 1) {
@@ -737,11 +758,47 @@ export function usePaginatedReader({
   useEffect(() => {
     if (!isPaginated || bookId !== TOC_BOOK_ID || !bibleToc) return;
     measurePagination();
-  }, [isPaginated, bookId, bibleToc, measurePagination]);
+    // The TOC DOM mounts after the first landing attempt; re-resolve the
+    // anchored page and alignment once its column offsets exist.
+    if (targetTocBookId != null && targetTocBookId > 0) {
+      const metrics = computePaginationMetrics();
+      if (metrics) {
+        const alignX = measureTocBookX(targetTocBookId);
+        const pg =
+          alignX == null
+            ? 0
+            : Math.max(
+                0,
+                Math.min(metrics.total - 1, Math.floor((alignX + 2) / Math.max(1, metrics.step))),
+              );
+        if (pg !== pageIndexRef.current) {
+          setPageIndex(pg);
+          pageIndexRef.current = pg;
+          updatePaginatedSpan(pg, metrics.step, true);
+        }
+        setTocAlignX(alignX);
+      }
+      const alignId = targetTocBookId;
+      window.setTimeout(() => {
+        const x = measureTocBookX(alignId);
+        if (x != null) setTocAlignX(x);
+      }, 350);
+    }
+  }, [
+    isPaginated,
+    bookId,
+    bibleToc,
+    targetTocBookId,
+    measurePagination,
+    computePaginationMetrics,
+    measureTocBookX,
+    updatePaginatedSpan,
+  ]);
 
   // Book-wide Paginated navigation
   const goNextPage = useCallback(() => {
     pendingLandingRef.current = null;
+    setTocAlignX(null);
     if (!isPaginated) {
       if (hasNextChapter) onNextChapter();
       return;
@@ -785,6 +842,7 @@ export function usePaginatedReader({
 
   const goPrevPage = useCallback(() => {
     pendingLandingRef.current = null;
+    setTocAlignX(null);
     if (!isPaginated) {
       if (hasPrevChapter) onPrevChapter();
       return;
@@ -924,13 +982,23 @@ export function usePaginatedReader({
       const targetPg = hit
         ? Math.max(0, Math.min(total - 1, Math.floor((hit.x + 2) / Math.max(1, step))))
         : findPaginatedPageForToc(tocBookId, step, total);
+      setTocAlignX(hit ? hit.x : measureTocBookX(tocBookId));
       cancelBookTurnRef.current?.();
       pageIndexRef.current = targetPg;
       setPageIndex(targetPg);
       updatePaginatedSpan(targetPg, step, true);
-      onPersistPosition(targetPg, targetPg / Math.max(1, total - 1));
+      if (bookId !== TOC_BOOK_ID) {
+        onPersistPosition(targetPg, targetPg / Math.max(1, total - 1));
+      }
     },
-    [isPaginated, findPaginatedPageForToc, updatePaginatedSpan, onPersistPosition],
+    [
+      isPaginated,
+      bookId,
+      findPaginatedPageForToc,
+      measureTocBookX,
+      updatePaginatedSpan,
+      onPersistPosition,
+    ],
   );
 
   return {
@@ -948,6 +1016,7 @@ export function usePaginatedReader({
     pagVerseSpan,
     pagActiveChapter,
     pagTocLocation,
+    tocAlignX,
     goNextPage,
     goPrevPage,
     jumpToTocChapter,
