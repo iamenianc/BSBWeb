@@ -132,7 +132,11 @@ export function ScriptureSearchPanel({
   }, [referenceMatch, bookMatches.length, results.length]);
 
   const placeholder = isInline
-    ? 'Search Scripture…'
+    ? scope === 'OT'
+      ? 'Search OT…'
+      : scope === 'NT'
+        ? 'Search NT…'
+        : 'Search Scripture…'
     : scope === 'CURRENT_BOOK'
       ? `Search ${currentBookShortName}…`
       : scope === 'OT'
@@ -144,7 +148,6 @@ export function ScriptureSearchPanel({
   const hasQueryResults = searching || searchError || query.trim().length >= 2;
   const scopeOptions: Array<[SearchScopeFilter, string]> = isInline
     ? [
-        ['ALL', 'All'],
         ['OT', 'OT'],
         ['NT', 'NT'],
       ]
@@ -237,15 +240,17 @@ export function ScriptureSearchPanel({
             ))}
           </div>
 
-          <button
-            type="button"
-            aria-pressed={caseSensitiveLord}
-            className={`editorial-btn editorial-btn--compact ${caseSensitiveLord ? 'is-active' : ''}`}
-            onClick={() => setCaseSensitiveLord((v) => !v)}
-            title="Match uppercase LORD (YHWH) vs Lord"
-          >
-            LORD Case
-          </button>
+          {!isInline && (
+            <button
+              type="button"
+              aria-pressed={caseSensitiveLord}
+              className={`editorial-btn editorial-btn--compact ${caseSensitiveLord ? 'is-active' : ''}`}
+              onClick={() => setCaseSensitiveLord((v) => !v)}
+              title="Match uppercase LORD (YHWH) vs Lord"
+            >
+              LORD Case
+            </button>
+          )}
 
           {!isInline && (
             <button
@@ -258,21 +263,10 @@ export function ScriptureSearchPanel({
           )}
         </div>
 
-        {isInline ? (
-          <>
-            <div className="search-genre-row" role="group" aria-label="Search genre filter">
-              {genreButtons(SEARCH_GENRES.slice(0, 3))}
-            </div>
-            <div className="search-genre-row" role="group" aria-label="Search genre filter continued">
-              {genreButtons(SEARCH_GENRES.slice(3))}
-            </div>
-          </>
-        ) : (
-          genresOpen && (
-            <div className="search-genre-row" role="group" aria-label="Search genre filter">
-              {genreButtons(SEARCH_GENRES)}
-            </div>
-          )
+        {!isInline && genresOpen && (
+          <div className="search-genre-row" role="group" aria-label="Search genre filter">
+            {genreButtons(SEARCH_GENRES)}
+          </div>
         )}
       </div>
 

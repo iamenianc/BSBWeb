@@ -231,9 +231,8 @@
   gap: 10px;
 }
 
-/* Home search option buttons: individual borders, uniform size, centered rows */
-.home-search-inline .search-scope-row,
-.home-search-inline .search-genre-row {
+/* Home search option buttons: individual borders, uniform size, centered row */
+.home-search-inline .search-scope-row {
   justify-content: center;
 }
 
@@ -250,8 +249,7 @@
   margin-left: 0;
 }
 
-.home-search-inline .search-scope-row .editorial-btn--compact,
-.home-search-inline .search-genre-row .editorial-btn--compact {
+.home-search-inline .search-scope-row .editorial-btn--compact {
   min-width: 82px;
   justify-content: center;
   padding-block: 8px;
