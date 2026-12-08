@@ -1,5 +1,6 @@
 import { type MutableRefObject, type RefObject, useEffect, useRef } from 'react';
 import { resolveSegmentTap } from './segmentTap';
+import type { WordPos } from './selectionRange';
 
 export interface TapRecord {
   time: number;
@@ -14,10 +15,12 @@ interface UsePressAndHoldVerseOptions {
   lastTapRef: MutableRefObject<TapRecord | null>;
   dismissedFloatingAtRef: MutableRefObject<number>;
   onSelectVerse: (bookId: number, chapter: number, verse: number) => void;
+  onSelectWordRange: (bookId: number, chapter: number, a: WordPos, b: WordPos) => void;
 }
 
 /**
- * Handles press-and-hold whole-verse selection and absorbs the trailing click / contextmenu
+ * Handles press-and-hold whole-verse selection, drag-to-extend word-range selection after the
+ * hold, and absorbs the trailing click / contextmenu
  * right after a press-and-hold or outside-tap floating-card dismissal.
  */
 export function usePressAndHoldVerse({
@@ -26,6 +29,7 @@ export function usePressAndHoldVerse({
   lastTapRef,
   dismissedFloatingAtRef,
   onSelectVerse,
+  onSelectWordRange,
 }: UsePressAndHoldVerseOptions) {
   const holdTriggeredAtRef = useRef<number>(0);
 
@@ -70,6 +74,15 @@ export function usePressAndHoldVerse({
     let activePointerId: number | null = null;
     let startX = 0;
     let startY = 0;
+
+    // Drag-to-extend state, active after a hold fires and until the finger lifts.
+    let drag: {
+      pointerId: number;
+      bookId: number;
+      chapter: number;
+      anchor: WordPos;
+      rangeMode: boolean;
+    } | null = null;
 
     const cancelHold = () => {
       if (timerId != null) {
@@ -124,10 +137,34 @@ export function usePressAndHoldVerse({
           }
         }
         onSelectVerse(resolved.bookId, resolved.chapter, resolved.verse);
+        drag = {
+          pointerId: e.pointerId,
+          bookId: resolved.bookId,
+          chapter: resolved.chapter,
+          anchor: { verse: resolved.verse, word: resolved.wordIdx },
+          rangeMode: false,
+        };
       }, HOLD_MS);
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (drag && e.pointerId === drag.pointerId) {
+        if (!drag.rangeMode && Math.hypot(e.clientX - startX, e.clientY - startY) <= MOVE_TOLERANCE_PX) {
+          return;
+        }
+        const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+        const blockEl = el?.closest<HTMLElement>('.scripture-block');
+        if (!el || !blockEl) return;
+        const hit = resolveSegmentTap(blockEl, el, e.clientX, e.clientY);
+        if (!hit || hit.bookId !== drag.bookId || hit.chapter !== drag.chapter) return;
+        drag.rangeMode = true;
+        const now = performance.now();
+        holdTriggeredAtRef.current = now;
+        lastGestureAtRef.current = now;
+        window.getSelection()?.removeAllRanges();
+        onSelectWordRange(drag.bookId, drag.chapter, drag.anchor, { verse: hit.verse, word: hit.wordIdx });
+        return;
+      }
       if (timerId == null || e.pointerId !== activePointerId) return;
       if (Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_TOLERANCE_PX) {
         cancelHold();
@@ -135,11 +172,25 @@ export function usePressAndHoldVerse({
     };
 
     const onPointerEnd = (e: PointerEvent) => {
+      if (drag && e.pointerId === drag.pointerId) {
+        if (drag.rangeMode) {
+          const now = performance.now();
+          holdTriggeredAtRef.current = now;
+          lastGestureAtRef.current = now;
+        }
+        drag = null;
+      }
       if (e.pointerId === activePointerId) {
         cancelHold();
       }
     };
 
+    // Once a hold has fired, stop the page from scrolling while the finger drags a selection.
+    const onTouchMove = (e: TouchEvent) => {
+      if (drag && e.cancelable) e.preventDefault();
+    };
+
+    ws.addEventListener('touchmove', onTouchMove, { passive: false });
     ws.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerup', onPointerEnd, { passive: true });
@@ -148,11 +199,13 @@ export function usePressAndHoldVerse({
 
     return () => {
       cancelHold();
+      drag = null;
+      ws.removeEventListener('touchmove', onTouchMove);
       ws.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerEnd);
       window.removeEventListener('pointercancel', onPointerEnd);
       ws.removeEventListener('scroll', cancelHold, true);
     };
-  }, [workspaceRef, lastGestureAtRef, lastTapRef, onSelectVerse]);
+  }, [workspaceRef, lastGestureAtRef, lastTapRef, onSelectVerse, onSelectWordRange]);
 }

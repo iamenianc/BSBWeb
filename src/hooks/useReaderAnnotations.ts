@@ -11,6 +11,13 @@ import type {
   ReaderSettings,
   WebUserArchive,
 } from '../data/models';
+import {
+  adjustRange,
+  orderRange,
+  type RangeEdge,
+  type WordPos,
+  type WordRange,
+} from '../components/reader/selectionRange';
 
 export type UndoAction =
   | { kind: 'highlight'; label: string; item: HighlightItem }
@@ -190,6 +197,85 @@ export function useReaderAnnotations({
     });
   }, [bookContent, activeSelection, loadedBooksRef]);
 
+  const applyRange = useCallback(
+    (
+      targetBook: BookContent,
+      chapter: number,
+      range: WordRange,
+      existingHighlightId: number | undefined,
+    ) => {
+      const sv = range.start.verse;
+      const ev = range.end.verse;
+      setActiveSelection({
+        bookId: targetBook.book.id,
+        bookName: targetBook.book.name,
+        bookShortName: targetBook.book.shortName,
+        chapterNumber: chapter,
+        startVerse: sv,
+        endVerse: ev,
+        startWordIdx: range.start.word,
+        endWordIdx: range.end.word,
+        exactQuote: targetBook.extractWordRangeQuote(
+          chapter,
+          sv,
+          range.start.word,
+          ev,
+          range.end.word,
+        ),
+        referenceLabel:
+          ev > sv
+            ? `${targetBook.book.shortName} ${chapter}:${sv}–${ev}`
+            : `${targetBook.book.shortName} ${chapter}:${sv}`,
+        existingHighlightId,
+      });
+    },
+    [setActiveSelection],
+  );
+
+  /** Drag selection: select every word between two points in the same chapter. */
+  const handleSelectWordRange = useCallback(
+    (
+      targetBookId: number,
+      targetChapter: number,
+      a: WordPos,
+      b: WordPos,
+    ) => {
+      const targetBook =
+        loadedBooksRef.current.find((bk) => bk.book.id === targetBookId) ??
+        (bookContentRef.current?.book.id === targetBookId ? bookContentRef.current : null);
+      if (!targetBook) return;
+      const cur = activeSelectionRef.current;
+      const sameChapter =
+        cur != null && cur.bookId === targetBookId && cur.chapterNumber === targetChapter;
+      applyRange(targetBook, targetChapter, orderRange(a, b), sameChapter ? cur.existingHighlightId : undefined);
+    },
+    [applyRange, bookContentRef, loadedBooksRef, activeSelectionRef],
+  );
+
+  /** Fine tuning: move the start or end of the current selection by whole words. */
+  const handleAdjustSelection = useCallback(
+    (edge: RangeEdge, delta: number) => {
+      const sel = activeSelectionRef.current;
+      if (!sel) return;
+      const targetBook =
+        loadedBooksRef.current.find((bk) => bk.book.id === sel.bookId) ??
+        (bookContentRef.current?.book.id === sel.bookId ? bookContentRef.current : null);
+      if (!targetBook) return;
+      const next = adjustRange(
+        targetBook,
+        sel.chapterNumber,
+        {
+          start: { verse: sel.startVerse, word: sel.startWordIdx },
+          end: { verse: sel.endVerse, word: sel.endWordIdx },
+        },
+        edge,
+        delta,
+      );
+      applyRange(targetBook, sel.chapterNumber, next, sel.existingHighlightId);
+    },
+    [applyRange, bookContentRef, loadedBooksRef, activeSelectionRef],
+  );
+
   const handleApplyHighlight = useCallback(
     (color: HighlightColorKey, style: HighlightStyleKey) => {
       if (!activeSelection) return;
@@ -288,6 +374,8 @@ export function useReaderAnnotations({
     handleSelectVerseWord,
     handleSelectVerse,
     handleSelectWholeVerse,
+    handleSelectWordRange,
+    handleAdjustSelection,
     handleApplyHighlight,
     handleCopySelection,
     handleClearSelection,

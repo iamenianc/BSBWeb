@@ -1687,3 +1687,26 @@
   color: var(--bsb-ink);
 }
 
+
+.selection-bar__fine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.selection-bar__fine-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.selection-bar__fine-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bsb-ink-secondary);
+  margin-right: 2px;
+}

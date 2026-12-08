@@ -447,6 +447,8 @@ export function App() {
                 onSelectVerseWord={annotations.handleSelectVerseWord}
                 onSelectVerse={annotations.handleSelectVerse}
                 onSelectWholeVerse={annotations.handleSelectWholeVerse}
+                onSelectWordRange={annotations.handleSelectWordRange}
+                onAdjustSelection={annotations.handleAdjustSelection}
                 onRevealChrome={handleRevealChrome}
                 onClearSelection={annotations.handleClearSelection}
                 onApplyHighlight={annotations.handleApplyHighlight}
