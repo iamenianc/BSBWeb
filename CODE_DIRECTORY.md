@@ -115,7 +115,7 @@
 - **Keyboard Shortcuts:** `H` (Home/Index from reader), `B`/`G` (Books), `/` or `Ctrl+K` (Search), `M` (Mode), `T` (Typography/Settings), `A` (Archive), `[`/`]` (Prev/Next chapter), `+`/`-`/`0` (Font size), `Arrow`/`PageUp`/`PageDown`/`Space` (Paginated turns), `Esc` (Dismiss).
 
 ### 4. Study Tools & Apparatus
-- **Word-Level Selection & Highlights:** Tap any word (caret-accurate hit testing) or expand to whole verse; apply 4 archival pigments (`Ochre`, `Sage`, `Slate`, `Rose`) in 3 styles (`Wash`, `Underline`, `Left Bar`), with one-click Undo on removal.
+- **Word-Level Selection & Highlights:** Tap any word (caret-accurate hit testing) or expand to whole verse; a single tap on text inside an existing highlight selects the entire marked range for immediate review/editing; apply 4 archival pigments (`Ochre`, `Sage`, `Slate`, `Rose`) in 3 styles (`Wash`, `Underline`, `Left Bar`), with one-click Undo on removal.
 - **Margin Notes & Bookmarks:** Attach editable margin notes (collapsible inline or via selection bar) and verse bookmarks; copy selections as Citation, Plain Prose, or With Verse Numbers.
 - **Footnotes, Cross-References & Omitted Verses:** Inspect verse footnotes, preview linked cross-reference passages inline before jumping, peek verse details, and display manuscript notes when navigating to omitted verses (e.g., Acts 8:37).
 - **Durable Study Archive (`A`) & Portability:** Unified tabbed archive (Highlights, Notes, Bookmarks, Reading History) persisted in IndexedDB + `localStorage` (with reading position split to its own lightweight key) and cross-tab sync, plus full **JSON backup/restore** and **Markdown notes export**.

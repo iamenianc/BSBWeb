@@ -16,6 +16,7 @@ import {
   type XrefArrivalFlash,
   verseIdOf,
   verseKey,
+  highlightWordRangeForVerse,
 } from '../data/models';
 import type { BsbPalette } from '../theme/palettes';
 import { useViewportFlags } from '../utils/viewport';
@@ -590,6 +591,23 @@ export function ScrollReader({
       if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
         lastTapRef.current = null;
         return;
+      }
+      // A single tap on text covered by an existing highlight jumps straight to
+      // the whole marked range so it can be reviewed/edited immediately.
+      const blockEl = target.closest<HTMLElement>('.scripture-block');
+      const resolved = blockEl ? resolveSegmentTap(blockEl, target, e.clientX, e.clientY) : null;
+      if (resolved) {
+        const insideHighlight = archive.highlights.some((h) => {
+          if (h.bookId !== resolved.bookId || h.chapterNumber !== resolved.chapter) return false;
+          const range = highlightWordRangeForVerse(h, resolved.verse);
+          return range != null && resolved.wordIdx >= range[0] && resolved.wordIdx <= range[1];
+        });
+        if (insideHighlight) {
+          lastTapRef.current = null;
+          window.getSelection()?.removeAllRanges();
+          onSelectVerseWord(resolved.bookId, resolved.chapter, resolved.verse, resolved.wordIdx);
+          return;
+        }
       }
       lastTapRef.current = { time: now, x: e.clientX, y: e.clientY, count: 1 };
       onRevealChrome?.();
