@@ -58,7 +58,6 @@ export function ScriptureSearchPanel({
   const [genresOpen, setGenresOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [inlineFocused, setInlineFocused] = useState(false);
 
   const isInline = variant === 'inline';
 
@@ -142,7 +141,6 @@ export function ScriptureSearchPanel({
           ? 'Search NT…'
           : 'Search…';
 
-  const showControls = !isInline || inlineFocused || query.length > 0;
   const hasQueryResults = searching || searchError || query.trim().length >= 2;
   const scopeOptions: Array<[SearchScopeFilter, string]> = isInline
     ? [
@@ -158,19 +156,7 @@ export function ScriptureSearchPanel({
       ];
 
   return (
-    <div
-      className={isInline ? 'home-search-inline' : undefined}
-      onFocus={isInline ? () => setInlineFocused(true) : undefined}
-      onBlur={
-        isInline
-          ? (e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                setInlineFocused(false);
-              }
-            }
-          : undefined
-      }
-    >
+    <div className={isInline ? 'home-search-inline' : undefined}>
       <div className="search-controls">
         {isInline ? (
           <div className="home-search-band__field">
@@ -188,7 +174,6 @@ export function ScriptureSearchPanel({
                   if (query) {
                     setQuery('');
                   } else {
-                    setInlineFocused(false);
                     e.currentTarget.blur();
                   }
                 }
@@ -225,57 +210,55 @@ export function ScriptureSearchPanel({
           />
         )}
 
-        {showControls && (
-          <>
-            <div className="search-scope-row">
-              <div className="segmented-group" role="group" aria-label="Search scope">
-                {scopeOptions.map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={scope === key}
-                    className={`editorial-btn editorial-btn--compact ${scope === key ? 'is-active' : ''}`}
-                    onClick={() => onChangeScope(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
+        <div className="search-scope-row">
+          <div className="segmented-group" role="group" aria-label="Search scope">
+            {scopeOptions.map(([key, label]) => (
               <button
+                key={key}
                 type="button"
-                aria-pressed={caseSensitiveLord}
-                className={`editorial-btn editorial-btn--compact ${caseSensitiveLord ? 'is-active' : ''}`}
-                onClick={() => setCaseSensitiveLord((v) => !v)}
-                title="Match uppercase LORD (YHWH) vs Lord"
+                aria-pressed={scope === key}
+                className={`editorial-btn editorial-btn--compact ${scope === key ? 'is-active' : ''}`}
+                onClick={() => onChangeScope(key)}
               >
-                LORD Case
+                {label}
               </button>
+            ))}
+          </div>
 
+          <button
+            type="button"
+            aria-pressed={caseSensitiveLord}
+            className={`editorial-btn editorial-btn--compact ${caseSensitiveLord ? 'is-active' : ''}`}
+            onClick={() => setCaseSensitiveLord((v) => !v)}
+            title="Match uppercase LORD (YHWH) vs Lord"
+          >
+            LORD Case
+          </button>
+
+          {!isInline && (
+            <button
+              type="button"
+              className={`editorial-btn editorial-btn--compact ${genresOpen || genreFilter ? 'is-active' : ''}`}
+              onClick={() => setGenresOpen((v) => !v)}
+            >
+              {genreFilter ? `Genre: ${genreFilter}` : 'Genre'}
+            </button>
+          )}
+        </div>
+
+        {(isInline || genresOpen) && (
+          <div className="search-genre-row" role="group" aria-label="Search genre filter">
+            {SEARCH_GENRES.map((g) => (
               <button
+                key={g}
                 type="button"
-                className={`editorial-btn editorial-btn--compact ${genresOpen || genreFilter ? 'is-active' : ''}`}
-                onClick={() => setGenresOpen((v) => !v)}
+                className={`editorial-btn editorial-btn--compact ${genreFilter === g ? 'is-active' : ''}`}
+                onClick={() => setGenreFilter((cur) => (cur === g ? null : g))}
               >
-                {genreFilter ? `Genre: ${genreFilter}` : 'Genre'}
+                {g}
               </button>
-            </div>
-
-            {genresOpen && (
-              <div className="search-genre-row">
-                {SEARCH_GENRES.map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    className={`editorial-btn editorial-btn--compact ${genreFilter === g ? 'is-active' : ''}`}
-                    onClick={() => setGenreFilter((cur) => (cur === g ? null : g))}
-                  >
-                    {g}
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
+            ))}
+          </div>
         )}
       </div>
 
