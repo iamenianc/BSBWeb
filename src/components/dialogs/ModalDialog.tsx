@@ -1,4 +1,4 @@
-﻿import { useEffect, useId, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { IconClose } from '../Icons';
 
 export function useMediaMatches(query: string): boolean {
@@ -31,6 +31,36 @@ export function ModalDialog({ open, title, onClose, wide, className, children }:
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
 
+  const handleClosed = useCallback(() => {
+    if (ref.current) ref.current.returnValue = '';
+    onClose();
+    const prev = previousFocusRef.current;
+    previousFocusRef.current = null;
+    if (prev && prev.isConnected) {
+      requestAnimationFrame(() => prev.focus());
+    }
+  }, [onClose]);
+
+  // The native 'close' event is not a reliable signal: engines may skip it for
+  // form method=dialog submits, Escape dismissal, or programmatic close().
+  // Watching the open attribute catches every closing path in every engine.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let wasOpen = el.open;
+    const observer = new MutationObserver(() => {
+      const nowOpen = el.open;
+      if (wasOpen && !nowOpen) {
+        wasOpen = false;
+        handleClosed();
+      } else if (!wasOpen && nowOpen) {
+        wasOpen = true;
+      }
+    });
+    observer.observe(el, { attributes: true, attributeFilter: ['open'] });
+    return () => observer.disconnect();
+  }, [handleClosed]);
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -38,6 +68,8 @@ export function ModalDialog({ open, title, onClose, wide, className, children }:
       previousFocusRef.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       el.showModal();
+      // Always present the dialog from the top, never a retained scroll offset
+      el.querySelector<HTMLElement>('.editorial-dialog__body')?.scrollTo({ top: 0 });
       const autoTarget = el.querySelector<HTMLElement>('[data-autofocus], [autofocus]');
       if (autoTarget) {
         requestAnimationFrame(() => autoTarget.focus());
@@ -79,15 +111,6 @@ export function ModalDialog({ open, title, onClose, wide, className, children }:
       className={`editorial-dialog ${wide ? 'editorial-dialog--wide' : ''} ${className ?? ''}`.trim()}
       aria-labelledby={titleId}
       closedby="any"
-      onClose={() => {
-        if (ref.current) ref.current.returnValue = '';
-        onClose();
-        const prev = previousFocusRef.current;
-        previousFocusRef.current = null;
-        if (prev && prev.isConnected) {
-          requestAnimationFrame(() => prev.focus());
-        }
-      }}
     >
       <header className="editorial-dialog__header">
         <h2 id={titleId} className="editorial-dialog__title">
