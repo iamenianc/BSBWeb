@@ -221,7 +221,7 @@ export function DisplaySettingsDialog({
                 onClick={() =>
                   onUpdate((s) => ({
                     ...s,
-                    fontSizeSp: Math.max(MIN_FONT_SIZE_SP, s.fontSizeSp - 1),
+                    fontSizeSp: Math.max(MIN_FONT_SIZE_SP, s.fontSizeSp - 2),
                   }))
                 }
               >
@@ -231,7 +231,7 @@ export function DisplaySettingsDialog({
                 type="range"
                 min={MIN_FONT_SIZE_SP}
                 max={MAX_FONT_SIZE_SP}
-                step={1}
+                step={2}
                 value={settings.fontSizeSp}
                 onChange={(e) => onUpdate((s) => ({ ...s, fontSizeSp: Number(e.target.value) }))}
               />
@@ -242,7 +242,7 @@ export function DisplaySettingsDialog({
                 onClick={() =>
                   onUpdate((s) => ({
                     ...s,
-                    fontSizeSp: Math.min(MAX_FONT_SIZE_SP, s.fontSizeSp + 1),
+                    fontSizeSp: Math.min(MAX_FONT_SIZE_SP, s.fontSizeSp + 2),
                   }))
                 }
               >
@@ -642,7 +642,7 @@ export function DisplaySettingsDialog({
                         aria-label="Word fade animation speed"
                         min={1}
                         max={100}
-                        step={1}
+                        step={2}
                         value={settings.wordFadeSpeed}
                         onChange={(e) =>
                           onUpdate((s) => ({
@@ -699,7 +699,7 @@ export function DisplaySettingsDialog({
                         aria-label="Terminal typing animation speed"
                         min={1}
                         max={100}
-                        step={1}
+                        step={2}
                         value={settings.terminalTypingSpeed}
                         onChange={(e) =>
                           onUpdate((s) => ({
