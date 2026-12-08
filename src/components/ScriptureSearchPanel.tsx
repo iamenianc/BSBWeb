@@ -155,6 +155,18 @@ export function ScriptureSearchPanel({
         ['CURRENT_BOOK', currentBookShortName],
       ];
 
+  const genreButtons = (genres: readonly string[]) =>
+    genres.map((g) => (
+      <button
+        key={g}
+        type="button"
+        className={`editorial-btn editorial-btn--compact ${genreFilter === g ? 'is-active' : ''}`}
+        onClick={() => setGenreFilter((cur) => (cur === g ? null : g))}
+      >
+        {g}
+      </button>
+    ));
+
   return (
     <div className={isInline ? 'home-search-inline' : undefined}>
       <div className="search-controls">
@@ -246,19 +258,21 @@ export function ScriptureSearchPanel({
           )}
         </div>
 
-        {(isInline || genresOpen) && (
-          <div className="search-genre-row" role="group" aria-label="Search genre filter">
-            {SEARCH_GENRES.map((g) => (
-              <button
-                key={g}
-                type="button"
-                className={`editorial-btn editorial-btn--compact ${genreFilter === g ? 'is-active' : ''}`}
-                onClick={() => setGenreFilter((cur) => (cur === g ? null : g))}
-              >
-                {g}
-              </button>
-            ))}
-          </div>
+        {isInline ? (
+          <>
+            <div className="search-genre-row" role="group" aria-label="Search genre filter">
+              {genreButtons(SEARCH_GENRES.slice(0, 3))}
+            </div>
+            <div className="search-genre-row" role="group" aria-label="Search genre filter continued">
+              {genreButtons(SEARCH_GENRES.slice(3))}
+            </div>
+          </>
+        ) : (
+          genresOpen && (
+            <div className="search-genre-row" role="group" aria-label="Search genre filter">
+              {genreButtons(SEARCH_GENRES)}
+            </div>
+          )
         )}
       </div>
 
