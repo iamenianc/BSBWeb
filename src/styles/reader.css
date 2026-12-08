@@ -1,4 +1,4 @@
-﻿/* ---------------- Crisp Native Paginated Reader ---------------- */
+/* ---------------- Crisp Native Paginated Reader ---------------- */
 
 .paginated-stage {
   position: relative;
@@ -588,14 +588,12 @@
 
 .scripture-block.style-q1,
 .scripture-block.style-li1 {
-  padding-left: 1.5em;
-  text-indent: -0.6em;
+  padding-left: 0.9em;
 }
 
 .scripture-block.style-q2,
 .scripture-block.style-li2 {
-  padding-left: 2.7em;
-  text-indent: -0.6em;
+  padding-left: 2.1em;
 }
 
 .scripture-block.style-qr {
