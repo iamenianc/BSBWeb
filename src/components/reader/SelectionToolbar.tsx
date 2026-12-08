@@ -6,7 +6,6 @@ import type {
   HighlightStyleKey,
 } from '../../data/models';
 import type { BsbPalette } from '../../theme/palettes';
-import type { RangeEdge } from './selectionRange';
 import {
   IconArchive,
   IconChevronDown,
@@ -27,7 +26,6 @@ interface SelectionToolbarProps {
   noteDraft: string;
   noteTextareaRef: RefObject<HTMLTextAreaElement | null>;
   onSelectWholeVerse: () => void;
-  onAdjustSelection: (edge: RangeEdge, delta: number) => void;
   onClearSelection: () => void;
   onChangeHighlightStyle: (style: HighlightStyleKey) => void;
   onApplyHighlight: (color: HighlightColorKey, style: HighlightStyleKey) => void;
@@ -52,7 +50,6 @@ export function SelectionToolbar({
   noteDraft,
   noteTextareaRef,
   onSelectWholeVerse,
-  onAdjustSelection,
   onClearSelection,
   onChangeHighlightStyle,
   onApplyHighlight,
@@ -82,30 +79,6 @@ export function SelectionToolbar({
         >
           <IconClose size={16} />
         </button>
-      </div>
-
-      <div className="selection-bar__fine" role="group" aria-label="Fine-tune selection">
-        {(['start', 'end'] as const).map((edge) => (
-          <div key={edge} className="selection-bar__fine-group">
-            <span className="selection-bar__fine-label">{edge === 'start' ? 'Start' : 'End'}</span>
-            <button
-              type="button"
-              className="editorial-btn editorial-btn--compact"
-              aria-label={`Move ${edge} one word earlier`}
-              onClick={() => onAdjustSelection(edge, -1)}
-            >
-              ‹ word
-            </button>
-            <button
-              type="button"
-              className="editorial-btn editorial-btn--compact"
-              aria-label={`Move ${edge} one word later`}
-              onClick={() => onAdjustSelection(edge, 1)}
-            >
-              word ›
-            </button>
-          </div>
-        ))}
       </div>
 
       <div className="selection-bar__row">

@@ -11,13 +11,7 @@ import type {
   ReaderSettings,
   WebUserArchive,
 } from '../data/models';
-import {
-  adjustRange,
-  orderRange,
-  type RangeEdge,
-  type WordPos,
-  type WordRange,
-} from '../components/reader/selectionRange';
+import { orderRange, type WordPos, type WordRange } from '../components/reader/selectionRange';
 
 export type UndoAction =
   | { kind: 'highlight'; label: string; item: HighlightItem }
@@ -252,30 +246,6 @@ export function useReaderAnnotations({
     [applyRange, bookContentRef, loadedBooksRef, activeSelectionRef],
   );
 
-  /** Fine tuning: move the start or end of the current selection by whole words. */
-  const handleAdjustSelection = useCallback(
-    (edge: RangeEdge, delta: number) => {
-      const sel = activeSelectionRef.current;
-      if (!sel) return;
-      const targetBook =
-        loadedBooksRef.current.find((bk) => bk.book.id === sel.bookId) ??
-        (bookContentRef.current?.book.id === sel.bookId ? bookContentRef.current : null);
-      if (!targetBook) return;
-      const next = adjustRange(
-        targetBook,
-        sel.chapterNumber,
-        {
-          start: { verse: sel.startVerse, word: sel.startWordIdx },
-          end: { verse: sel.endVerse, word: sel.endWordIdx },
-        },
-        edge,
-        delta,
-      );
-      applyRange(targetBook, sel.chapterNumber, next, sel.existingHighlightId);
-    },
-    [applyRange, bookContentRef, loadedBooksRef, activeSelectionRef],
-  );
-
   const handleApplyHighlight = useCallback(
     (color: HighlightColorKey, style: HighlightStyleKey) => {
       if (!activeSelection) return;
@@ -375,7 +345,6 @@ export function useReaderAnnotations({
     handleSelectVerse,
     handleSelectWholeVerse,
     handleSelectWordRange,
-    handleAdjustSelection,
     handleApplyHighlight,
     handleCopySelection,
     handleClearSelection,

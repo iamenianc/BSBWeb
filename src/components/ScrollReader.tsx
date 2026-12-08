@@ -28,7 +28,8 @@ import { usePinchMenuGesture } from './reader/usePinchMenuGesture';
 import { ReferenceSheet } from './reader/ReferenceSheet';
 import { SectionSummaryBar } from './reader/SectionSummaryBar';
 import { SelectionToolbar } from './reader/SelectionToolbar';
-import type { RangeEdge, WordPos } from './reader/selectionRange';
+import { SelectionHandles } from './reader/SelectionHandles';
+import type { WordPos } from './reader/selectionRange';
 import { VersePeekBar } from './reader/VersePeekBar';
 import {
   computeBookApparatus,
@@ -84,7 +85,6 @@ interface ScrollReaderProps {
   onSelectVerse: (bookId: number, chapter: number, verse: number) => void;
   onSelectWholeVerse: () => void;
   onSelectWordRange: (bookId: number, chapter: number, a: WordPos, b: WordPos) => void;
-  onAdjustSelection: (edge: RangeEdge, delta: number) => void;
   onRevealChrome?: () => void;
   onClearSelection: () => void;
   onApplyHighlight: (color: HighlightColorKey, style: HighlightStyleKey) => void;
@@ -153,7 +153,6 @@ export function ScrollReader({
   onSelectVerse,
   onSelectWholeVerse,
   onSelectWordRange,
-  onAdjustSelection,
   onRevealChrome,
   onClearSelection,
   onApplyHighlight,
@@ -882,6 +881,14 @@ export function ScrollReader({
         />
       )}
 
+      {activeSelection && (
+        <SelectionHandles
+          activeSelection={activeSelection}
+          workspaceRef={workspaceRef}
+          onSelectWordRange={onSelectWordRange}
+        />
+      )}
+
       {/* Selection / Annotation action bar */}
       {activeSelection && (
         <SelectionToolbar
@@ -895,7 +902,6 @@ export function ScrollReader({
           noteDraft={noteDraft}
           noteTextareaRef={noteTextareaRef}
           onSelectWholeVerse={onSelectWholeVerse}
-          onAdjustSelection={onAdjustSelection}
           onClearSelection={onClearSelection}
           onChangeHighlightStyle={setHighlightStyle}
           onApplyHighlight={onApplyHighlight}
