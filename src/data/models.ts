@@ -292,7 +292,7 @@ export type ReadingMode = 'PAGINATED' | 'SCROLL';
 export type CanonOrder = 'PROTESTANT';
 export type CopyFormat = 'WITH_CITATION' | 'PLAIN_PROSE' | 'WITH_VERSE_NUMBERS';
 export type PageAnimationStyle = 'WORD_FADE' | 'BOOK' | 'TERMINAL';
-export type SearchScopeFilter = 'ALL' | 'OT' | 'NT' | 'CURRENT_BOOK';
+export type SearchScopeFilter = 'ALL' | 'OT' | 'NT' | 'BOTH' | 'CURRENT_BOOK';
 export type HighlightColorKey = 'OCHRE' | 'SAGE' | 'SLATE' | 'ROSE';
 export type HighlightStyleKey = 'WASH' | 'UNDERLINE' | 'LEFT_BAR';
 

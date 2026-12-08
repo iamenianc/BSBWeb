@@ -137,10 +137,26 @@ export function ScriptureSearchPanel({
         : 'Search Scripture…';
 
   const hasQueryResults = searching || searchError || query.trim().length >= 2;
-  const scopeOptions: Array<[SearchScopeFilter, string]> = [
+  const scopeOptions: Array<['OT' | 'NT', string]> = [
     ['OT', 'OT'],
     ['NT', 'NT'],
   ];
+
+  // OT/NT behave as independent toggles: selecting both means ALL,
+  // deselecting the last one returns to ALL.
+  const selectedTestaments = {
+    ot: effectiveScope === 'OT' || effectiveScope === 'BOTH',
+    nt: effectiveScope === 'NT' || effectiveScope === 'BOTH',
+  };
+  const toggleScope = (testament: 'OT' | 'NT') => {
+    const next = { ...selectedTestaments };
+    if (testament === 'OT') {
+      next.ot = !next.ot;
+    } else {
+      next.nt = !next.nt;
+    }
+    onChangeScope(next.ot && next.nt ? 'BOTH' : next.ot ? 'OT' : next.nt ? 'NT' : 'ALL');
+  };
 
   return (
     <div className={isInline ? 'home-search-inline' : undefined}>
@@ -203,9 +219,9 @@ export function ScriptureSearchPanel({
               <button
                 key={key}
                 type="button"
-                aria-pressed={effectiveScope === key}
-                className={`editorial-btn editorial-btn--compact ${effectiveScope === key ? 'is-active' : ''}`}
-                onClick={() => onChangeScope(key)}
+                aria-pressed={selectedTestaments[key === 'OT' ? 'ot' : 'nt']}
+                className={`editorial-btn editorial-btn--compact ${selectedTestaments[key === 'OT' ? 'ot' : 'nt'] ? 'is-active' : ''}`}
+                onClick={() => toggleScope(key)}
               >
                 {label}
               </button>

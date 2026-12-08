@@ -373,6 +373,7 @@ export function normalizeArchive(raw: unknown): WebUserArchive {
       searchScope:
         rawSettings.searchScope === 'OT' ||
         rawSettings.searchScope === 'NT' ||
+        rawSettings.searchScope === 'BOTH' ||
         rawSettings.searchScope === 'CURRENT_BOOK'
           ? rawSettings.searchScope
           : 'ALL',
