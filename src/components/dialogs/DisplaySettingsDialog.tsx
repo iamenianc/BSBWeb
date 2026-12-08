@@ -103,6 +103,27 @@ export function DisplaySettingsDialog({
     <ModalDialog open={open} title="Display & Typography" onClose={onClose} wide>
       <div className="display-settings-single">
         <div className="settings-section">
+          <h2 className="settings-label">Reading Mode</h2>
+          <div className="segmented-group">
+            {(
+              [
+                ['SCROLL', 'Continuous Scroll'],
+                ['PAGINATED', 'Paginated Pages'],
+              ] as Array<[ReadingMode, string]>
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                className={`editorial-btn editorial-btn--compact ${settings.readingMode === mode ? 'is-active' : ''}`}
+                onClick={() => onUpdate((s) => ({ ...s, readingMode: mode }))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="settings-section">
           <h2 className="settings-label">Typeface</h2>
           <div className="font-category-grid">
             {(
@@ -729,27 +750,6 @@ export function DisplaySettingsDialog({
 
             {reducedMotion && <p className="settings-note">Reduced motion active</p>}
           </div>
-          <div className="settings-section">
-            <h2 className="settings-label">Reading Mode</h2>
-            <div className="segmented-group">
-              {(
-                [
-                  ['SCROLL', 'Continuous Scroll'],
-                  ['PAGINATED', 'Paginated Pages'],
-                ] as Array<[ReadingMode, string]>
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className={`editorial-btn editorial-btn--compact ${settings.readingMode === mode ? 'is-active' : ''}`}
-                  onClick={() => onUpdate((s) => ({ ...s, readingMode: mode }))}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="settings-section settings-toggles">
             <label className="toggle-row">
               <input
