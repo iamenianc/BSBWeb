@@ -100,7 +100,7 @@
 ## Page 2 — Feature Summary
 
 ### 1. Reading Modes & Layout
-- **Paginated & Continuous Scroll Modes:** Toggle (`M`) between CSS multi-column paginated spreads (with 8-strip curved paper page-turn animation, wheel/swipe navigation, and 2-finger pinch-to-zoom font sizing) and continuous vertical scrolling with automatic adjacent-book prefetching.
+- **Paginated & Continuous Scroll Modes:** Toggle (`M`) between CSS multi-column paginated spreads (with 8-strip curved paper page-turn animation, wheel/swipe navigation, and 2-finger pinch-to-zoom font sizing) and continuous vertical scrolling with automatic adjacent-book prefetching. The Table of Contents book always renders in continuous scroll regardless of the global mode (its Pages toggle is locked off in the top bar).
 - **Editorial Typography:** Faithful prose/poetry layout (`q1`/`q2`/`qr`/`li`), acrostic headers, optional red-letter text, justified or ragged-right alignment, margin or drop-cap chapter numerals, toggleable verse numbers & section headings, and configurable font size (`11–38 sp`), line height, margins, and reading width — with typeface, type size, and Scripture line spacing applied consistently across both the Reader and Home page.
 - **Distraction-Free Chrome:** Auto-hiding header/dock with edge reveal button and dedicated phone-landscape layout.
 

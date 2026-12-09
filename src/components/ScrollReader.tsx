@@ -179,7 +179,11 @@ export function ScrollReader({
   onOpenBooks,
   onOpenSettings,
 }: ScrollReaderProps) {
-  const isPaginated = settings.readingMode === 'PAGINATED';
+  // The Table of Contents is a discrete book (id 0): it renders as this book's
+  // content, never as front matter prepended to Genesis — and it always reads
+  // as continuous scroll, whatever the global reading mode is.
+  const isTocView = bookContent.book.id === TOC_BOOK_ID;
+  const isPaginated = settings.readingMode === 'PAGINATED' && !isTocView;
   const { isPhonePortrait, isPhoneLandscape } = useViewportFlags();
   const isPhone = isPhonePortrait || isPhoneLandscape;
   // Reserve per-column insets for left highlight bars and right reference/note gutter buttons
@@ -310,10 +314,6 @@ export function ScrollReader({
   useEffect(() => {
     setHighlightStyle(settings.lastHighlightStyle);
   }, [settings.lastHighlightStyle]);
-
-  // The TOC is a discrete book (id 0): it renders as this book's content,
-  // never as front matter prepended to Genesis.
-  const isTocView = bookContent.book.id === TOC_BOOK_ID;
 
   useEffect(() => {
     if (!isTocView || bibleToc !== null) return;

@@ -20,6 +20,7 @@ import {
   type ReadingTheme,
 } from './data/models';
 import { useUserArchive } from './data/userStore';
+import { TOC_BOOK_ID } from './data/tocBook';
 import { useAppKeyboardShortcuts } from './hooks/useAppKeyboardShortcuts';
 import { useBibleNavigation } from './hooks/useBibleNavigation';
 import { type UndoAction, useReaderAnnotations } from './hooks/useReaderAnnotations';
@@ -365,7 +366,8 @@ export function App() {
           currentChapter={nav.currentChapter}
           jumpHistory={archive.jumpHistory}
           historyMenuOpen={historyMenuOpen}
-          readingMode={settings.readingMode}
+          readingMode={nav.bookContent?.book.id === TOC_BOOK_ID ? 'SCROLL' : settings.readingMode}
+          modeLocked={nav.bookContent?.book.id === TOC_BOOK_ID}
           onSetHistoryMenuOpen={setHistoryMenuOpen}
           onClearJumpHistory={clearJumpHistory}
           onNavigateJumpHistory={(pt) =>

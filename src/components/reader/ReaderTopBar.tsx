@@ -18,6 +18,8 @@ interface ReaderTopBarProps {
   jumpHistory: NavigationHistoryItem[];
   historyMenuOpen: boolean;
   readingMode: ReadingMode;
+  /** Hide paginated switching when the current view forces one mode (TOC scroll). */
+  modeLocked?: boolean;
   onSetHistoryMenuOpen: (next: boolean | ((prev: boolean) => boolean)) => void;
   onClearJumpHistory: () => void;
   onNavigateJumpHistory: (item: NavigationHistoryItem) => void;
@@ -35,6 +37,7 @@ export function ReaderTopBar({
   jumpHistory,
   historyMenuOpen,
   readingMode,
+  modeLocked = false,
   onSetHistoryMenuOpen,
   onClearJumpHistory,
   onNavigateJumpHistory,
@@ -153,7 +156,8 @@ export function ReaderTopBar({
             aria-pressed={readingMode === 'PAGINATED'}
             className={`editorial-btn editorial-btn--compact ${readingMode === 'PAGINATED' ? 'is-active' : ''}`}
             onClick={() => onChangeReadingMode('PAGINATED')}
-            title="Paginated Pages (M)"
+            disabled={modeLocked}
+            title={modeLocked ? 'The Table of Contents always reads in scroll mode' : 'Paginated Pages (M)'}
           >
             <IconCodex size={15} />
             <span>Pages</span>
