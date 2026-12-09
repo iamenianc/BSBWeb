@@ -18,6 +18,23 @@ import { ScriptureSearchPanel } from './ScriptureSearchPanel';
 import { HomeBooksIndex } from './home/HomeBooksIndex';
 import { HomeReadingDesk } from './home/HomeReadingDesk';
 import { buildHomeTypographyStyle } from './home/homeTypography';
+import { useOfflineBootstrap } from '../hooks/useOfflineBootstrap';
+
+/** Surfaces installed-PWA offline sync progress; renders nothing in browser tabs. */
+function HomeOfflineSyncStrip() {
+  const bootstrap = useOfflineBootstrap();
+  if (bootstrap.status === 'syncing') {
+    return (
+      <p className="home-offline-sync" role="status">
+        Syncing Bible for offline use… {bootstrap.done}/{bootstrap.total}
+      </p>
+    );
+  }
+  if (bootstrap.status === 'deferred') {
+    return <p className="home-offline-sync">Offline sync paused while save-data mode is on.</p>;
+  }
+  return null;
+}
 
 interface HomePageProps {
   books: BookEntity[];
@@ -317,6 +334,8 @@ export function HomePage({
           onOpenToc={onOpenToc}
         />
 
+        <HomeOfflineSyncStrip />
+
         {/* Quiet Editorial Colophon */}
         <footer className="home-colophon">
           <div className="home-colophon__copy">
@@ -342,6 +361,11 @@ export function HomePage({
               summaries and cross-reference summaries shown in the reader. Those summaries are
               AI-generated study aids and are not part of the Berean Standard Bible text; the
               Scripture itself is reproduced verbatim.
+            </p>
+            <p className="home-colophon__secondary">
+              Installed on a device, the app downloads the whole Bible — about five megabytes — so
+              Scripture, notes, and marks stay available with no connection; in a browser tab it
+              reads online.
             </p>
             <p className="home-colophon__secondary">
               Any feedback or suggestions can be sent to{' '}

@@ -1505,3 +1505,11 @@
     background: Highlight;
   }
 }
+
+/* Installed-PWA offline sync status line (home column) */
+.home-offline-sync {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  color: var(--bsb-ink-muted);
+}
