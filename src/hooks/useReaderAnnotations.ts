@@ -278,7 +278,7 @@ export function useReaderAnnotations({
     const copyFormat = archive.settings.copyFormat;
     const formatted =
       copyFormat === 'WITH_CITATION'
-        ? `"${activeSelection.exactQuote}" — ${activeSelection.referenceLabel} (BSB)`
+        ? `"${activeSelection.exactQuote}" — ${activeSelection.referenceLabel}`
         : copyFormat === 'WITH_VERSE_NUMBERS'
           ? `${activeSelection.startVerse} ${activeSelection.exactQuote}`
           : activeSelection.exactQuote;

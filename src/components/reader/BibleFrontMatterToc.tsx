@@ -23,7 +23,7 @@ export const BibleFrontMatterToc = memo(function BibleFrontMatterToc({
       data-front-matter-toc="true"
     >
       <header className="bible-toc__masthead">
-        <p className="bible-toc__eyebrow">Berean Standard Bible</p>
+        <p className="bible-toc__eyebrow">Student’s Bible</p>
         <h1 className="bible-toc__title">Table of Contents</h1>
         <div className="book-masthead__rule" aria-hidden="true">
           <span className="book-masthead__line" />

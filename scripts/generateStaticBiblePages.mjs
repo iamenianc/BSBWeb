@@ -271,14 +271,14 @@ h1 {
 function renderFooterHtml() {
   return `<footer class="footer">
       <p><strong>The Student’s Bible Web App</strong></p>
-      <p>Berean Standard Bible (BSB) · Public Domain</p>
+      <p>Bible · Public Domain</p>
       <p>Any feedback or suggestions can be sent to <a href="mailto:info@studentsbible.com">info@studentsbible.com</a>.</p>
     </footer>`;
 }
 
 function renderChapterPage({ book, slug, chapterNum, blocks, segmentsByBlock, prevLink, nextLink }) {
   const label = chapterLabel(book, chapterNum);
-  const title = `${label} — Berean Standard Bible (BSB) | Student's Bible`;
+  const title = `${label} | Student's Bible`;
   const canonical = `${SITE_ORIGIN}/${slug}/${chapterNum}/`;
   const appHref = `../../#${book.code}/${chapterNum}/1`;
 
@@ -294,8 +294,8 @@ function renderChapterPage({ book, slug, chapterNum, blocks, segmentsByBlock, pr
   }
   const description = truncateDescription(
     plainPieces.length > 0
-      ? `${label} (BSB): ${plainPieces.join(' ')}`
-      : `Read ${label} in the Berean Standard Bible (BSB) free online on Student's Bible.`,
+      ? `${label}: ${plainPieces.join(' ')}`
+      : `Read ${label} free online on Student's Bible.`,
   );
 
   const jsonLd = JSON.stringify({
@@ -368,7 +368,7 @@ function renderChapterPage({ book, slug, chapterNum, blocks, segmentsByBlock, pr
     </header>
     <main class="content">
       <article>
-        <p class="eyebrow">Berean Standard Bible (BSB)</p>
+        <p class="eyebrow">Student’s Bible</p>
         <h1>${escapeHtml(label)}</h1>
         <div class="scripture">
           ${bodyHtmlParts.join('\n          ')}
@@ -388,11 +388,11 @@ function renderChapterPage({ book, slug, chapterNum, blocks, segmentsByBlock, pr
 }
 
 function renderBookIndexPage({ book, slug, prevBook, nextBook }) {
-  const title = `${book.name} — Berean Standard Bible (BSB) | Student's Bible`;
+  const title = `${book.name} | Student's Bible`;
   const canonical = `${SITE_ORIGIN}/${slug}/`;
   const appHref = `../#${book.code}/1/1`;
   const testamentLabel = book.testament === 'OT' ? 'Old Testament' : 'New Testament';
-  const description = `Read all ${book.chapterCount} chapters of ${book.name} (${testamentLabel} · ${book.genre}) in the Berean Standard Bible (BSB) free online on Student's Bible.`;
+  const description = `Read all ${book.chapterCount} chapters of ${book.name} (${testamentLabel} · ${book.genre}) free online on Student's Bible.`;
 
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
@@ -446,7 +446,7 @@ function renderBookIndexPage({ book, slug, prevBook, nextBook }) {
     <main class="content">
       <p class="eyebrow">${escapeHtml(testamentLabel)} · ${escapeHtml(book.genre)}</p>
       <h1>${escapeHtml(book.name)}</h1>
-      <p class="meta">${book.chapterCount} ${book.chapterCount === 1 ? 'chapter' : 'chapters'} · ${book.verseCount.toLocaleString('en-US')} verses · Berean Standard Bible (BSB)</p>
+      <p class="meta">${book.chapterCount} ${book.chapterCount === 1 ? 'chapter' : 'chapters'} · ${book.verseCount.toLocaleString('en-US')} verses</p>
       <nav class="chapter-grid" aria-label="${escapeHtml(book.name)} chapters">
         ${chapterLinks.join('\n        ')}
       </nav>

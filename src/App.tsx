@@ -119,7 +119,7 @@ export function App() {
 
   const pwaInstall = usePwaInstall(() => {
     setInstallGuideOpen(false);
-    setToast('Berean Standard Bible added to your device');
+    setToast('Bible added to your device');
   });
 
   const handleInstallApp = useCallback(() => {

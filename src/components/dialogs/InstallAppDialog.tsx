@@ -13,7 +13,7 @@ export function InstallAppDialog({ open, platformHint, onClose }: InstallAppDial
       <div className="install-guide">
         <div className="install-guide__hero">
           <span className="home-brand__monogram install-guide__icon" aria-hidden="true">
-            BSB
+            SB
           </span>
           <div>
             <p className="install-guide__title">Student’s Bible</p>
@@ -35,7 +35,7 @@ export function InstallAppDialog({ open, platformHint, onClose }: InstallAppDial
                 Scroll down and choose <strong>Add to Home Screen</strong>.
               </li>
               <li>
-                Tap <strong>Add</strong> to place <strong>BSB</strong> alongside your apps.
+                Tap <strong>Add</strong> to place <strong>Bible (BSB)</strong> alongside your apps.
               </li>
             </ol>
           </div>
@@ -66,7 +66,7 @@ export function InstallAppDialog({ open, platformHint, onClose }: InstallAppDial
               <li>
                 Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
               </li>
-              <li>Confirm to add <strong>BSB</strong> to your device.</li>
+              <li>Confirm to add <strong>Bible (BSB)</strong> to your device.</li>
             </ol>
           </div>
         ) : (

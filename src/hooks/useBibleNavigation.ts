@@ -198,18 +198,18 @@ export function useBibleNavigation({
   // Sync document title & URL hash
   useEffect(() => {
     if (activeView === 'HOME') {
-      document.title = "Student's Bible — BSB";
+      document.title = "Student's Bible — Free Online Bible Reader";
       return;
     }
     if (!bookContent) return;
     if (bookContent.book.id === TOC_BOOK_ID) {
-      document.title = 'Table of Contents — BSB';
+      document.title = "Table of Contents | Student's Bible";
       if (window.location.hash !== '#TOC') {
         window.history.replaceState(null, '', '#TOC');
       }
       return;
     }
-    document.title = `${bookContent.book.name} ${currentChapter} — BSB`;
+    document.title = `${bookContent.book.name} ${currentChapter} | Student's Bible`;
     const nextHash = `#${bookContent.book.code}/${currentChapter}`;
     if (window.location.hash !== nextHash) {
       window.history.replaceState(null, '', nextHash);

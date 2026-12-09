@@ -84,7 +84,7 @@ export function ReaderTopBar({
         >
           <IconBooks size={16} />
           <span className="passage-trigger__book">
-            {bookContent?.book.name ?? 'Berean Standard Bible'}
+            {bookContent?.book.name ?? 'Student’s Bible'}
           </span>
           {bookContent && <span className="passage-trigger__chapter">{currentChapter}</span>}
         </button>

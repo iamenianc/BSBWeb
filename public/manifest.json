@@ -7,7 +7,7 @@
   "display": "standalone",
   "background_color": "#131A24",
   "theme_color": "#131A24",
-  "description": "Student's Bible — offline Berean Standard Bible (BSB) study web app with editorial typography and study tools.",
+  "description": "Student's Bible — offline Bible study web app with editorial typography and study tools.",
   "icons": [
     {
       "src": "./icons/icon-192.png?v=2",

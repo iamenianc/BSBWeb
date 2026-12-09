@@ -321,7 +321,7 @@ export function HomePage({
         <footer className="home-colophon">
           <div className="home-colophon__copy">
             <p className="home-colophon__primary">Student’s Bible</p>
-            <p className="home-colophon__primary">Berean Standard Bible (BSB) · Public Domain</p>
+            <p className="home-colophon__primary">Bible · Public Domain</p>
             <p className="home-colophon__secondary">
               We called this application the Student’s Bible because a disciple (<em>mathētēs</em>)
               is a lifelong student of Scripture—inspired by the Bereans in Acts 17 who were careful
