@@ -321,7 +321,15 @@ export function HomePage({
         <footer className="home-colophon">
           <div className="home-colophon__copy">
             <p className="home-colophon__primary">Student’s Bible</p>
-            <p className="home-colophon__primary">Bible · Public Domain</p>
+            <p className="home-colophon__primary">Berean Standard Bible (BSB) · Public Domain</p>
+            <p className="home-colophon__secondary">
+              Scripture text is the{' '}
+              <a className="home-colophon__link" href="https://bereanbible.com">
+                Holy Bible, Berean Standard Bible (BSB)
+              </a>
+              , produced in cooperation with Bible Hub, Discovery Bible, OpenBible.com, and the
+              Berean Bible Translation Committee, and dedicated to the public domain.
+            </p>
             <p className="home-colophon__secondary">
               We called this application the Student’s Bible because a disciple (<em>mathētēs</em>)
               is a lifelong student of Scripture—inspired by the Bereans in Acts 17 who were careful
