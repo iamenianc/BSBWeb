@@ -644,6 +644,7 @@
   right: -28px;
   top: 0;
   display: block;
+  width: 26px;
 }
 
 /* Per-verse gutter clusters: absolutely placed on the verse's measured line
@@ -669,7 +670,7 @@
 
 @media (max-width: 680px) {
   .right-gutter-stack {
-    right: -22px;
+    right: -31px;
   }
 }
 
@@ -682,14 +683,14 @@
   font-family: var(--bsb-font);
   font-size: 0.78em;
   line-height: 1;
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0.72;
+  opacity: 0.88;
   position: relative;
   border-radius: 5px;
   transition:
@@ -716,6 +717,14 @@
     0 4px 10px -2px rgba(0, 0, 0, 0.16),
     0 1px 2px rgba(0, 0, 0, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.right-gutter-siglum:focus-visible,
+.right-gutter-nib:focus-visible {
+  z-index: 2;
+  opacity: 1;
+  outline: 2px solid var(--bsb-accent);
+  outline-offset: 2px;
 }
 
 .inline-margin-note {
@@ -1075,8 +1084,8 @@
   .scroll-chapter-section {
     margin-inline-start: calc(-1 * max(26px, 2.55em));
     padding-inline-start: max(26px, 2.55em);
-    margin-inline-end: -26px;
-    padding-inline-end: 26px;
+    margin-inline-end: 0;
+    padding-inline-end: 0;
   }
 }
 

@@ -654,6 +654,9 @@ export function ScrollReader({
     Math.round(settings.marginScale * (isPhonePortrait ? 26 : 48)),
   );
   const scrollPadLeft = scrollPadX;
+  // Extra right-hand band on phones keeps the per-verse gutter sigla fully
+  // on-screen, clear of both the text edge and the bezel.
+  const scrollPadRight = scrollPadX + (isPhonePortrait ? 10 : 0);
   const pagPadLeft = Math.max(0, pagPadX - pagColPadLeft);
   const pagPadRight = Math.max(0, pagPadX - pagColPadRight);
   const padY = Math.round(
@@ -798,7 +801,7 @@ export function ScrollReader({
               paddingTop: `${scrollPadTop}px`,
               paddingBottom: `${scrollPadBottom}px`,
               paddingLeft: `${scrollPadLeft}px`,
-              paddingRight: `${scrollPadX}px`,
+              paddingRight: `${scrollPadRight}px`,
               fontSize: `${settings.fontSizeSp}px`,
               lineHeight: settings.lineHeightMultiplier,
             }}
