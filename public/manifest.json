@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Student's Bible",
-  "short_name": "Student's Bible",
+  "name": "Bible (BSB)",
+  "short_name": "Bible (BSB)",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
