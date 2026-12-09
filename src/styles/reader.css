@@ -1173,6 +1173,14 @@
   color: var(--bsb-ink-secondary);
 }
 
+.section-summary-bar__attribution {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--bsb-ink-muted);
+}
+
 .anchored-ref-card {
   max-height: min(64vh, 460px);
   overflow-y: auto;

@@ -338,8 +338,10 @@ export function HomePage({
               distraction-free for anyone studying the text.
             </p>
             <p className="home-colophon__secondary">
-              AI was used to assist in the development of this app and in generating the
-              cross-reference summaries.
+              AI was used to assist in the development of this app and in writing the short section
+              summaries and cross-reference summaries shown in the reader. Those summaries are
+              AI-generated study aids and are not part of the Berean Standard Bible text; the
+              Scripture itself is reproduced verbatim.
             </p>
             <p className="home-colophon__secondary">
               Any feedback or suggestions can be sent to{' '}

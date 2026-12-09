@@ -103,6 +103,9 @@ export function SectionSummaryBar({ sectionSummary, onClose }: SectionSummaryBar
         </button>
       </div>
       <p className="section-summary-bar__body">{sectionSummary.summary}</p>
+      <p className="section-summary-bar__attribution">
+        AI-generated study summary — not part of the Bible text.
+      </p>
     </aside>
   );
 }
