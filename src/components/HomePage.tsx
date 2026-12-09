@@ -353,8 +353,8 @@ export function HomePage({
             <p className="home-colophon__secondary">
               We called this application the Student’s Bible because a disciple (<em>mathētēs</em>)
               is a lifelong student of Scripture—inspired by the Bereans in Acts 17 who were careful
-              students of the Scriptures. It is made to be free, ad-free, offline-first, and
-              distraction-free for anyone studying the text.
+              students of the Scriptures. It is made to be free, ad-free, and distraction-free for
+              anyone studying the text, with offline support.
             </p>
             <p className="home-colophon__secondary">
               AI was used to assist in the development of this app and in writing the short section
