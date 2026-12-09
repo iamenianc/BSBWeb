@@ -13,6 +13,7 @@ import { bibleRepo } from './data/bibleRepository';
 import {
   MAX_FONT_SIZE_SP,
   MIN_FONT_SIZE_SP,
+  themePresetOverrides,
   type ActiveTextSelection,
   type ArchiveTab,
   type FontChoice,
@@ -220,6 +221,7 @@ export function App() {
         followSystemTheme: false,
         preferredLightTheme: isDark ? s.preferredLightTheme : themeKey,
         preferredDarkTheme: isDark ? themeKey : s.preferredDarkTheme,
+        ...themePresetOverrides(themeKey),
       }));
     },
     [updateSettings],

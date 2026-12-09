@@ -105,7 +105,8 @@
 - **Distraction-Free Chrome:** Auto-hiding header/dock with edge reveal button and dedicated phone-landscape layout.
 
 ### 2. Themes, Fonts & Atmosphere
-- **8 Curated Themes:** Archival Cream, Muted Stone, Sage Green, Soft Charcoal, Dark Blue, AMOLED Night, High-Contrast Paper, and High-Contrast Night, plus optional system light/dark auto-switching with separate preferred light & dark themes. Pre-hydration theme script is auto-generated from `PALETTES` at build/dev time.
+- **9 Curated Themes:** Archival Cream, Muted Stone, Sage Green, Soft Charcoal, Dark Blue, AMOLED Night, High-Contrast Paper, High-Contrast Night, and Retro Terminal (phosphor-green CRT), plus optional system light/dark auto-switching with separate preferred light & dark themes. Pre-hydration theme script is auto-generated from `PALETTES` at build/dev time.
+- **Theme-linked reading defaults:** Choosing a preset applies its recommended behavior — standard paper themes switch to continuous scroll with verse numbers on and page-turn animations off, while Retro Terminal switches to paginated spreads with verse numbers hidden and the CRT typewriter reveal enabled.
 - **6 Self-Hosted Fonts:** Literata, EB Garamond, Source Serif 4, Spectral, Alegreya, and Atkinson Hyperlegible.
 - **Lightweight 2D Canvas Stage:** Optional rag-paper grain, warm lamp glow, and soft outer vignette rendered on demand with zero idle animation overhead.
 

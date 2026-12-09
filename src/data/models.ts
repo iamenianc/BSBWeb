@@ -420,16 +420,16 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   lineHeightMultiplier: 1.62,
   marginScale: 0.25,
   windowWidthPercent: 90,
-  readingMode: 'PAGINATED',
+  readingMode: 'SCROLL',
   redLetterEnabled: false,
   justifyText: false,
-  showVerseNumbers: false,
+  showVerseNumbers: true,
   showSectionHeadings: true,
   lastHighlightStyle: 'WASH',
   canonOrder: 'PROTESTANT',
   copyFormat: 'WITH_CITATION',
   codexZoom: 1.0,
-  pageTurnAnimations: true,
+  pageTurnAnimations: false,
   pageAnimationStyle: 'WORD_FADE',
   wordFadeSpeed: 70,
   terminalTypingSpeed: 100,
@@ -446,6 +446,29 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
     scrollRatio: 0,
   },
 };
+
+/**
+ * Behavioral defaults applied whenever a preset theme is chosen. Standard
+ * paper themes get distraction-free continuous reading with verse numbers;
+ * the retro terminal theme gets its period-correct paginated CRT experience
+ * with a typewriter reveal and no verse numbers.
+ */
+const STANDARD_THEME_OVERRIDES: Partial<ReaderSettings> = {
+  readingMode: 'SCROLL',
+  showVerseNumbers: true,
+  pageTurnAnimations: false,
+};
+
+const TERMINAL_THEME_OVERRIDES: Partial<ReaderSettings> = {
+  readingMode: 'PAGINATED',
+  showVerseNumbers: false,
+  pageTurnAnimations: true,
+  pageAnimationStyle: 'TERMINAL',
+};
+
+export function themePresetOverrides(theme: ReadingTheme): Partial<ReaderSettings> {
+  return { ...(theme === 'TERMINAL_GREEN' ? TERMINAL_THEME_OVERRIDES : STANDARD_THEME_OVERRIDES) };
+}
 
 export const DEFAULT_ARCHIVE: WebUserArchive = {
   version: 3,

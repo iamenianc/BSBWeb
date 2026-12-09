@@ -2,6 +2,7 @@
 import {
   MAX_FONT_SIZE_SP,
   MIN_FONT_SIZE_SP,
+  themePresetOverrides,
   type CopyFormat,
   type FontCategory,
   type PageAnimationStyle,
@@ -509,6 +510,7 @@ export function DisplaySettingsDialog({
                           followSystemTheme: false,
                           preferredLightTheme: t.isDark ? s.preferredLightTheme : t.theme,
                           preferredDarkTheme: t.isDark ? t.theme : s.preferredDarkTheme,
+                          ...themePresetOverrides(t.theme),
                         }))
                       }
                     >
