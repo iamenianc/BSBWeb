@@ -5,7 +5,7 @@ import type {
   HighlightItem,
   WebUserArchive,
 } from '../../data/models';
-import type { BookApparatus } from '../ChapterBlocks';
+import type { BookApparatus, GutterSiglumEntry } from '../ChapterBlocks';
 
 const HISTORICAL_PREFIX_CODES = new Set(['1SA', '2SA', '1KI', '2KI', '1CH', '2CH']);
 const EYEBROW_IS_TITLE_CODES = new Set(['ACT', 'REV']);
@@ -30,36 +30,42 @@ export function resolveBookTitleHeader(book: BookEntity): {
 }
 
 export function computeBookApparatus(bc: BookContent): BookApparatus {
-  const gutterNotesByBlock = new Map<number, number[]>();
-  const gutterHasCrossRefsByBlock = new Set<number>();
+  const siglaPerBlock = new Map<number, Map<number, { footnotes: number; crossRefs: number }>>();
   const endNotesVersesByBlock = new Map<number, Array<{ chapter: number; verse: number }>>();
 
-  const addGutter = (blockId: number, verse: number) => {
-    const list = gutterNotesByBlock.get(blockId);
-    if (list) {
-      if (!list.includes(verse)) list.push(verse);
-    } else {
-      gutterNotesByBlock.set(blockId, [verse]);
+  const bump = (vKeyStr: string, fnCount: number, xrCount: number) => {
+    if (fnCount <= 0 && xrCount <= 0) return;
+    const bId = bc.firstContentBlockIdByVerse.get(vKeyStr);
+    if (bId == null) return;
+    const [, vStr] = vKeyStr.split(':');
+    const vNum = Number(vStr);
+    if (!Number.isFinite(vNum)) return;
+    let perVerse = siglaPerBlock.get(bId);
+    if (!perVerse) {
+      perVerse = new Map();
+      siglaPerBlock.set(bId, perVerse);
     }
+    const cur = perVerse.get(vNum) ?? { footnotes: 0, crossRefs: 0 };
+    cur.footnotes += fnCount;
+    cur.crossRefs += xrCount;
+    perVerse.set(vNum, cur);
   };
 
   for (const [vKeyStr, fns] of bc.footnotesByVerse.entries()) {
-    if (fns.length === 0) continue;
-    const bId = bc.firstContentBlockIdByVerse.get(vKeyStr) ?? fns[0]?.blockId;
-    const [, vStr] = vKeyStr.split(':');
-    const vNum = Number(vStr);
-    if (bId && Number.isFinite(vNum)) addGutter(bId, vNum);
+    bump(vKeyStr, fns.length, 0);
   }
   for (const [vKeyStr, xrs] of bc.crossRefsByVerse.entries()) {
-    if (xrs.length === 0) continue;
-    const bId = bc.firstContentBlockIdByVerse.get(vKeyStr);
-    const [, vStr] = vKeyStr.split(':');
-    const vNum = Number(vStr);
-    if (bId && Number.isFinite(vNum)) {
-      addGutter(bId, vNum);
-      gutterHasCrossRefsByBlock.add(bId);
-    }
+    bump(vKeyStr, 0, xrs.length);
   }
+
+  const gutterSiglaByBlock = new Map<number, GutterSiglumEntry[]>();
+  for (const [blockId, perVerse] of siglaPerBlock.entries()) {
+    const list = [...perVerse.entries()]
+      .map(([verse, counts]) => ({ verse, ...counts }))
+      .sort((a, b) => a.verse - b.verse);
+    gutterSiglaByBlock.set(blockId, list);
+  }
+
   for (const [vKeyStr, bId] of bc.lastContentBlockIdByVerse.entries()) {
     const [chStr, vStr] = vKeyStr.split(':');
     const ch = Number(chStr);
@@ -70,7 +76,7 @@ export function computeBookApparatus(bc: BookContent): BookApparatus {
     if (list) list.push(entry);
     else endNotesVersesByBlock.set(bId, [entry]);
   }
-  return { gutterNotesByBlock, gutterHasCrossRefsByBlock, endNotesVersesByBlock };
+  return { gutterSiglaByBlock, endNotesVersesByBlock };
 }
 
 export function useReaderArchiveMaps(archive: WebUserArchive, collapsedNotes: Set<string>) {

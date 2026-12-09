@@ -50,6 +50,7 @@
 | `reader/readerApparatus.ts` | Per-book gutter/end-note apparatus precomputation, book title header resolution, and chapter-indexed archive lookup maps. |
 | `reader/segmentTap.ts` | Caret-accurate DOM hit-testing (`resolveSegmentTap`) mapping click/touch coordinates to a verse word index. |
 | `reader/blockRuns.tsx` | Per-character style mask and styled `<span>` run renderer (`renderScriptureBlockContent`) for inline USFM spans, highlights, and selections. |
+| `reader/BlockGutter.tsx` | Per-verse right-gutter clusters (footnote/cross-ref sigil + margin-note nib) for one scripture block row, each vertically anchored to its verse's measured first line with a collision cascade for shared poetry lines. |
 | `reader/InlineMarginNoteCard.tsx` | Inline expandable/editable margin-note card rendered beneath scripture blocks. |
 | `dialogs/ModalDialog.tsx` | Native `<dialog>` wrapper with focus restoration, light-dismiss fallback, and `useMediaMatches` hook. |
 | `dialogs/BooksDialog.tsx` | Books & Chapters index (canon order, testament filter, quick-jump, visited progress). |

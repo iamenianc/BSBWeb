@@ -9,8 +9,8 @@ import {
   type SectionSummary,
 } from '../data/models';
 import type { HighlightPigment } from '../theme/palettes';
-import { IconPen } from './Icons';
 import { InlineMarginNoteCard } from './reader/InlineMarginNoteCard';
+import { BlockGutter, type BlockGutterEntry } from './reader/BlockGutter';
 import { renderScriptureBlockContent } from './reader/blockRuns';
 import { resolveSegmentTap } from './reader/segmentTap';
 
@@ -19,9 +19,14 @@ export { resolveSegmentTap };
 const POETRY_HEADING_CODES = new Set(['JOB', 'PSA', 'PRO', 'ECC', 'SNG']);
 const PROSE_NUMERAL_EXCLUDED_STYLES = new Set(['d', 'ms', 'mr', 'qa', 'sp']);
 
+export interface GutterSiglumEntry {
+  verse: number;
+  footnotes: number;
+  crossRefs: number;
+}
+
 export interface BookApparatus {
-  gutterNotesByBlock: Map<number, number[]>;
-  gutterHasCrossRefsByBlock: Set<number>;
+  gutterSiglaByBlock: Map<number, GutterSiglumEntry[]>;
   endNotesVersesByBlock: Map<number, Array<{ chapter: number; verse: number }>>;
 }
 
@@ -328,8 +333,6 @@ export const ChapterSection = memo(function ChapterSection({
           }
         }
 
-        const gutterVerses = apparatus?.gutterNotesByBlock.get(block.id) ?? [];
-        const gutterHasCrossRefs = apparatus?.gutterHasCrossRefsByBlock.has(block.id) ?? false;
         const endingVerses = apparatus?.endNotesVersesByBlock.get(block.id) ?? [];
         const inlineNotesForBlock =
           chapterNotes && endingVerses.length > 0
@@ -347,6 +350,23 @@ export const ChapterSection = memo(function ChapterSection({
 
         const isPoetry = POETRY_STYLES.has(block.style);
 
+        const sigla = apparatus?.gutterSiglaByBlock.get(block.id) ?? [];
+        const noteByVerse = new Map(inlineNotesForBlock.map((n) => [n.verse, n]));
+        const gutterEntries: BlockGutterEntry[] = [
+          ...new Set([...sigla.map((s) => s.verse), ...noteByVerse.keys()]),
+        ]
+          .sort((a, b) => a - b)
+          .map((v) => {
+            const s = sigla.find((x) => x.verse === v);
+            const n = noteByVerse.get(v);
+            return {
+              verse: v,
+              sigil: s ? { footnotes: s.footnotes, crossRefs: s.crossRefs } : undefined,
+              noteKey: n?.key,
+              noteCollapsed: n ? Boolean(chapterCollapsedNotes?.has(v)) : undefined,
+            };
+          });
+
         return (
           <Fragment key={block.id}>
             <div
@@ -357,49 +377,14 @@ export const ChapterSection = memo(function ChapterSection({
                 {renderBlock(block, dropCapNum)}
               </p>
 
-              {(gutterVerses.length > 0 || inlineNotesForBlock.length > 0) && (
-                <div className="right-gutter-stack">
-                  {gutterVerses.length > 0 && (
-                    <button
-                      type="button"
-                      className={`right-gutter-siglum${gutterHasCrossRefs ? '' : ' right-gutter-siglum--asterisk'}`}
-                      title={
-                        gutterHasCrossRefs
-                          ? `Cross-references & notes (${bc.book.shortName} ${chapterNum}:${gutterVerses[0] ?? ''})`
-                          : `Footnotes (${bc.book.shortName} ${chapterNum}:${gutterVerses[0] ?? ''})`
-                      }
-                      aria-label={
-                        gutterHasCrossRefs
-                          ? 'Open cross-references and notes'
-                          : 'Open footnotes'
-                      }
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenReferences(bc, chapterNum, gutterVerses);
-                      }}
-                    >
-                      {gutterHasCrossRefs ? '†' : '*'}
-                    </button>
-                  )}
-                  {inlineNotesForBlock.map((n) => {
-                    const collapsed = Boolean(chapterCollapsedNotes?.has(n.verse));
-                    return (
-                      <button
-                        key={`nib-${n.key}`}
-                        type="button"
-                        className={`right-gutter-nib ${!collapsed ? 'is-expanded' : ''}`}
-                        title={collapsed ? 'Show margin note' : 'Collapse margin note'}
-                        aria-label={collapsed ? 'Show margin note' : 'Collapse margin note'}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleCollapseNote(n.key);
-                        }}
-                      >
-                        <IconPen size={11} />
-                      </button>
-                    );
-                  })}
-                </div>
+              {gutterEntries.length > 0 && (
+                <BlockGutter
+                  entries={gutterEntries}
+                  bookShortName={bc.book.shortName}
+                  chapterNum={chapterNum}
+                  onOpenReferences={(verses) => onOpenReferences(bc, chapterNum, verses)}
+                  onToggleNote={onToggleCollapseNote}
+                />
               )}
             </div>
 
