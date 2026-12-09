@@ -323,12 +323,13 @@ export function HomePage({
             <p className="home-colophon__primary">Student’s Bible</p>
             <p className="home-colophon__primary">Berean Standard Bible (BSB) · Public Domain</p>
             <p className="home-colophon__secondary">
-              Scripture text is the{' '}
+              Scripture text is quoted verbatim from the{' '}
               <a className="home-colophon__link" href="https://bereanbible.com">
                 Holy Bible, Berean Standard Bible (BSB)
               </a>
-              , produced in cooperation with Bible Hub, Discovery Bible, OpenBible.com, and the
-              Berean Bible Translation Committee, and dedicated to the public domain.
+              , a translation produced in cooperation with Bible Hub, Discovery Bible, OpenBible.com,
+              and the Berean Bible Translation Committee and dedicated to the public domain. It is
+              not our translation; we reproduce the published text as-is.
             </p>
             <p className="home-colophon__secondary">
               We called this application the Student’s Bible because a disciple (<em>mathētēs</em>)
